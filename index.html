@@ -893,7 +893,7 @@ function renderMarket(d){
       h+='<div class="flow" style="padding:4px 0"><span class="lbl" style="width:auto;flex:1">'+esc(s.name)+'</span>'+
         '<span class="val" style="width:auto;color:'+(s.ok?"var(--accent)":"var(--up)")+'">'+(s.ok?"연결 · "+s.n+"건":"실패")+'</span></div>';
     });
-    h+='<p class="dim2" style="font-size:10px;margin-top:8px">네이버 금융(지수·수급·종목·업종·리서치) + Yahoo Finance(글로벌)</p></div>';
+    h+='<p class="dim2" style="font-size:10px;margin-top:8px">네이버 금융(지수·수급·종목·업종·리서치) + Yahoo Finance(글로벌) + TradingView·CNBC(선물·미국채·달러인덱스)</p></div>';
   }
   return h;
 }
