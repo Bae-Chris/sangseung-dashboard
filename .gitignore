@@ -1,3 +1,7 @@
 __pycache__/
 *.pyc
 .DS_Store
+
+# GitHub App(workflows 권한 없음)으로는 이 파일을 푸시할 수 없어,
+# 저장소 소유자가 웹에서 추가합니다. 원문: setup/update-data.yml.txt
+.github/workflows/update-data.yml
