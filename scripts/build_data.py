@@ -226,12 +226,25 @@ def fetch_global_one(item):
     tnx = None
     if d:
         try:
-            meta = d["chart"]["result"][0]["meta"]
+            res = d["chart"]["result"][0]
+            meta = res["meta"]
         except Exception:
-            meta = None
+            res, meta = None, None
         if meta:
             price = meta.get("regularMarketPrice")
-            prev = meta.get("chartPreviousClose") or meta.get("previousClose")
+            # range=5d 응답에서 '전일 종가'는 chartPreviousClose(5일 전)가 아니라 직전 일봉입니다.
+            closes = []
+            try:
+                closes = [c for c in (res["indicators"]["quote"][0].get("close") or [])
+                          if c is not None]
+            except Exception:
+                closes = []
+            if len(closes) >= 2:
+                prev = closes[-2]
+                if price is None:
+                    price = closes[-1]
+            else:
+                prev = meta.get("chartPreviousClose") or meta.get("previousClose")
     if price is not None:
         ratio = ((price / prev - 1) * 100) if prev else 0.0
         tnx = (price - prev) * 100 if sym == "^TNX" and prev else None
