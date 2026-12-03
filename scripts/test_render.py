@@ -4,6 +4,7 @@
 DOM 없이 renderHome/renderPicks/renderSupply/renderReports/renderMarket/sheetHTML/
 fallbackHTML 을 호출해 생성 HTML을 검사합니다 (dukpy = ES5 엔진)."""
 import json
+import os
 import re
 import sys
 import dukpy
@@ -102,6 +103,27 @@ need("watchOne", "삼성전자")
 need("sheet", stock["name"], "신호 분해", "60일 주가", "수급 (최근 3거래일)", "관심종목")
 need("fallback", "SK하이닉스", "finance.naver.com/item/main.naver?code=000660", "네이버 증권에서")
 need("notice", "데이터 생성")
+
+# ---- 익일(내일) 투자 추천 종목 ----
+tp = live.get("tomorrow_picks") or {}
+tp_items = tp.get("items") or []
+need("home", "내일 투자 추천 종목", "공략", "리스크")
+need("picks", "내일 투자 추천 종목")
+if not (5 <= len(tp_items) <= 7):
+    fails.append("tomorrow_picks: item count %d (need 5~7)" % len(tp_items))
+if not tp.get("target_date"):
+    fails.append("tomorrow_picks: missing target_date")
+for it in tp_items:
+    for k in ("code", "name", "price", "change_pct", "score", "reason",
+              "strategy", "target_hint", "risk"):
+        if it.get(k) in (None, ""):
+            fails.append("tomorrow_picks %s: missing field %s" % (it.get("code"), k))
+    if it["code"] not in (mf.get("stocks") or []):
+        fails.append("tomorrow_picks %s: not in manifest.stocks" % it["code"])
+    if not os.path.exists(REPO + "/data/stocks/%s.json" % it["code"]):
+        fails.append("tomorrow_picks %s: no stocks json" % it["code"])
+    if it.get("name") and it["name"] not in (out.get("home") or ""):
+        fails.append("tomorrow_picks %s: not rendered in home" % it["code"])
 
 # 태그 균형 검사 (렌더 결과가 깨진 마크업이면 레이아웃이 무너짐)
 for sec in ("home", "picks", "supply", "reports", "market", "watchOne", "sheet", "fallback"):

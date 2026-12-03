@@ -329,6 +329,53 @@ section.tab.active{display:block;animation:fade .22s ease-out}
   .hdr,.status,nav.tabs,.wrap{max-width:1400px}
 }
 
+/* ---------- 내일 투자 추천 (익일 공략) ---------- */
+.tmrw{position:relative;overflow:hidden;border-radius:20px;padding:15px 14px 12px;margin-bottom:12px;
+  background:radial-gradient(130% 120% at 100% 0%,color-mix(in srgb,var(--accent) 15%,transparent),transparent 58%),
+    linear-gradient(165deg,var(--card-hi),var(--card));
+  border:1px solid color-mix(in srgb,var(--accent) 26%,var(--line-soft))}
+.tmrw.hot{border-color:color-mix(in srgb,var(--warn) 38%,transparent);
+  background:radial-gradient(130% 120% at 100% 0%,color-mix(in srgb,var(--warn) 16%,transparent),transparent 58%),
+    linear-gradient(165deg,var(--card-hi),var(--card))}
+.tmrw-head{display:flex;align-items:flex-start;gap:10px;margin-bottom:12px}
+.tmrw-head .h-l{flex:1;min-width:0}
+.tmrw-head h2{font-size:17.5px;font-weight:800;letter-spacing:-.035em;margin-top:3px}
+.tmrw-head p{font-size:11px;color:var(--tx3);margin-top:4px;line-height:1.45}
+.tbadge{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;font-weight:800;
+  padding:3px 9px;border-radius:999px;color:var(--accent);
+  background:color-mix(in srgb,var(--accent) 12%,transparent);
+  border:1px solid color-mix(in srgb,var(--accent) 34%,transparent)}
+.tbadge.hot{color:#21170A;background:var(--warn);border-color:transparent}
+.tcount{flex:0 0 auto;font-size:11px;font-weight:700;color:var(--tx3);font-family:var(--mono)}
+.tgrid{display:grid;gap:9px}
+@media (min-width:760px){.tgrid{grid-template-columns:1fr 1fr}}
+@media (min-width:1180px){.tgrid{grid-template-columns:1fr 1fr 1fr}}
+.tcard{background:var(--card);border:1px solid var(--line-soft);border-radius:14px;padding:11px 12px;
+  position:relative;overflow:hidden;cursor:pointer}
+.tcard:active{background:var(--card-hi)}
+.tcard::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--line);opacity:.7}
+.tcard.top::before{background:var(--accent)}
+.tcard-top{display:flex;align-items:center;gap:9px}
+.trank{font-family:var(--mono);font-size:10.5px;font-weight:800;color:var(--tx3);width:16px;flex:0 0 auto}
+.tid{flex:1;min-width:0}
+.tid h3{font-size:14.5px;font-weight:750;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tid p{font-size:10.5px;color:var(--tx3);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tcard .ring{width:40px;height:40px}
+.tcard .ring b{font-size:13px}
+.tprice{display:flex;align-items:baseline;gap:7px;margin:8px 0 0}
+.tprice b{font-family:var(--mono);font-size:17px;font-weight:750;letter-spacing:-.04em}
+.tprice span{font-family:var(--mono);font-size:11.5px}
+.tgoal{font-size:10.5px;color:var(--accent);font-family:var(--mono);margin-top:3px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.treason{font-size:11.5px;color:var(--tx2);line-height:1.5;margin:7px 0 0;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.trow{display:flex;gap:6px;margin-top:6px;font-size:10.5px;line-height:1.45}
+.trow .tk{flex:0 0 auto;font-weight:800;color:var(--accent2);
+  background:color-mix(in srgb,var(--accent2) 11%,transparent);border-radius:6px;padding:1px 6px}
+.trow.warn .tk{color:var(--warn);background:color-mix(in srgb,var(--warn) 11%,transparent)}
+.trow .tv{color:var(--tx2);flex:1;min-width:0}
+.tfoot{font-size:10px;color:var(--tx3);line-height:1.55;margin-top:10px}
+
 /* ---------- 정적 데이터 안내 ---------- */
 .nvlink{display:block;text-align:center;padding:12px;border-radius:12px;background:var(--card);
   border:1px solid var(--line);color:var(--accent);font-size:13px;font-weight:700;
@@ -629,6 +676,40 @@ function pickCard(p,i){
     '</article>';
 }
 
+/* ---------------- 익일(내일) 투자 추천 종목 ---------------- */
+function tomorrowCard(p,i){
+  var chg=(p.change_pct==null?0:p.change_pct);
+  var cls=p.score>=70?"":(p.score>=60?" mid":" low");
+  var sub=esc(p.ind||p.market||"")+(p.supply_days?" · 동반매집 "+p.supply_days+"일":"");
+  return '<article class="tcard'+(i<3?" top":"")+'" data-code="'+esc(p.code)+'" data-name="'+esc(p.name)+'">'+
+    '<div class="tcard-top"><span class="trank">'+String(i+1).padStart(2,"0")+'</span>'+
+      '<div class="tid"><h3>'+esc(p.name)+'</h3><p>'+sub+'</p></div>'+
+      '<div class="ring'+cls+'" style="--p:'+Math.round(p.score)+'" title="익일 공략 점수"><b>'+Math.round(p.score)+'</b></div></div>'+
+    '<div class="tprice"><b>'+fmt(p.price)+'</b><span class="'+cl(chg)+'">'+arrow(chg)+' '+pct(chg)+'</span></div>'+
+    (p.target_hint?'<div class="tgoal">◎ '+esc(p.target_hint)+'</div>':'')+
+    '<p class="treason">'+esc(p.reason)+'</p>'+
+    '<div class="trow"><span class="tk">공략</span><span class="tv">'+esc(p.strategy)+'</span></div>'+
+    '<div class="trow warn"><span class="tk">리스크</span><span class="tv">'+esc(p.risk)+'</span></div>'+
+    '</article>';
+}
+
+function renderTomorrow(d){
+  var tp=d.tomorrow_picks;
+  if(!tp||!tp.items||!tp.items.length)return "";
+  var hot=!!tp.after_close;
+  if(hot===false&&tp.mode==="CLOSE")hot=true;
+  var h='<section class="tmrw'+(hot?" hot":"")+'" aria-label="내일 투자 추천 종목">';
+  h+='<div class="tmrw-head"><div class="h-l">'+
+     '<span class="tbadge'+(hot?" hot":"")+'">'+(hot?"종가 확정 · "+(tp.target_date_label||"")+" 09:00 대응":"장중 · 익일·단기 주목 후보")+'</span>'+
+     '<h2>내일 투자 추천 종목</h2>'+
+     '<p>'+esc(tp.base_date_label||"")+' 종가·수급 기준 → '+esc(tp.target_date_label||"")+' 개장 대응 · '+esc(tp.basis||"")+'</p>'+
+     '</div><span class="tcount">'+tp.items.length+'종목</span></div>';
+  h+='<div class="tgrid">'+tp.items.map(tomorrowCard).join("")+'</div>';
+  h+='<p class="tfoot">'+esc(tp.note||"")+' 점수를 누르면 5축 분해와 리포트를 볼 수 있습니다.</p>';
+  h+='</section>';
+  return h;
+}
+
 function renderHome(d){
   var picks=d.picks||[],sup=d.supply||[],reps=d.reports||[];
   var both=sup.filter(function(x){return x.supply&&x.supply.days>=2;}).length;
@@ -637,6 +718,7 @@ function renderHome(d){
   var reg=d.regime||{score:50,label:"–",drivers:[]};
   var h="";
   h+=noticeSmall();
+  h+=renderTomorrow(d);
   h+='<div class="home-grid">';
   h+='<div class="card"><div class="card-head"><h2>시장 온도</h2><span class="grow"></span><span class="sub">'+(d.session?(d.session.state==="OPEN"?"장중":"종가"):"")+'</span></div>';
   (d.indices||[]).forEach(function(i){h+=idxRow(i);});
@@ -731,6 +813,7 @@ function renderPicks(d){
   var h=noticeSmall();
   h+='<div class="notice sm" style="background:var(--card);border-color:var(--line-soft)"><b style="color:var(--accent2)">산정</b> 수급25 · 리포트20 · 기술적25 · 업종15 · 밸류15 = 100점. <span class="dim2">60↑ 강한 선행 · 50~59 선행 신호 · 40~49 관찰 · 당일 +8%↑ 종목은 사후 추격으로 제외</span></div>';
   if(d.context_note)h+='<div class="notice sm"><b>장세</b> '+esc(d.context_note)+'</div>';
+  h+=renderTomorrow(d);
   if(!picks.length){return h+'<div class="empty"><div class="ic">📉</div><p>선행 조건을 통과한 종목이 없습니다.</p></div>';}
   h+='<div class="picks-grid">'+picks.map(pickCard).join("")+'</div>';
   h+='<p class="dim2" style="font-size:10.5px;margin-top:12px;line-height:1.6">기준 시각 '+(d.data_time||"").replace("T"," ").slice(0,16)+' · 종목을 누르면 신호 분해와 리포트를 볼 수 있습니다. 매수 권유가 아닌 정량 신호입니다.</p>';

@@ -679,6 +679,288 @@ def score_stock(rec):
     }
 
 
+# ---------------------------------------------------------------- 익일 공략 후보
+# 당일 종가 기준 '사전적 선행 신호'로 내일(익일) 대응 후보를 고릅니다.
+#   5축 스코어(수급·리포트·기술·업종·밸류) 기반
+#   + 당일 외인/기관 동반 순매수·연속 순매수 가중
+#   + 과열 추격 배제(당일 급등·20일선 이격·52주 고점 근접 감점, 눌림/돌파 초기 우대)
+#   + 리포트 목표가 괴리율
+
+def next_trading_day(d):
+    x = d
+    for _ in range(10):
+        x = x + dt.timedelta(days=1)
+        if x.weekday() < 5:
+            return x
+    return None
+
+
+def tomorrow_points(x, sup, rep, tech):
+    """5축 스코어 위에 익일 대응 가중치를 더한 0~100 점수"""
+    pts = 0.0
+    f3, o3 = sup.get("f3") or 0, sup.get("o3") or 0
+    days = sup.get("days") or 0
+    strength = sup.get("strength") or 0
+    ratio = x.get("ratio") or 0
+    d20 = tech.get("d20")
+    pos = tech.get("pos")
+
+    # 1) 수급: 동반 순매수·연속성·강도
+    if f3 > 0 and o3 > 0:
+        pts += 8
+    elif f3 > 0 or o3 > 0:
+        pts += 3
+    if days >= 3:
+        pts += 7
+    elif days == 2:
+        pts += 5
+    elif days == 1:
+        pts += 2
+    if strength >= 0.08:
+        pts += 4
+    elif strength >= 0.04:
+        pts += 2
+
+    # 2) 과열 추격 배제 / 눌림목·돌파 초기 우대
+    if ratio >= 6:
+        pts -= 12
+    elif ratio >= 4:
+        pts -= 7
+    elif ratio >= 2.5:
+        pts -= 3
+    elif ratio <= 0:
+        pts += 3
+    if d20 is not None:
+        if d20 > 12:
+            pts -= 10
+        elif d20 > 7:
+            pts -= 6
+        elif -2 <= d20 <= 2:
+            pts += 5
+        elif d20 < -6:
+            pts -= 4
+    if pos is not None:
+        if pos >= 0.99:
+            pts -= 6
+        elif pos >= 0.95:
+            pts -= 3
+        elif 0.75 <= pos <= 0.92:
+            pts += 3
+
+    # 3) 목표가 괴리율
+    if rep and rep.get("upside") is not None:
+        up = rep["upside"]
+        if up >= 30:
+            pts += 6
+        elif up >= 18:
+            pts += 5
+        elif up >= 10:
+            pts += 3
+        elif up < 3:
+            pts -= 3
+        if (rep.get("days") if rep.get("days") is not None else 99) <= 5:
+            pts += 3
+
+    # 4) 유동성·규모
+    if (x.get("value") or 0) >= 300:
+        pts += 3
+    elif (x.get("value") or 0) >= 100:
+        pts += 1
+    if (x.get("cap") or 0) < 1500:
+        pts -= 3
+
+    total = (x.get("score") or 0) * 0.65 + 20 + pts * 1.4
+    return round(clamp(total, 0, 99), 1)
+
+
+def tomorrow_reason(x, sup, rep):
+    parts = []
+    f3, o3 = sup.get("f3") or 0, sup.get("o3") or 0
+    days = sup.get("days") or 0
+    strength = sup.get("strength") or 0
+    if days >= 2:
+        parts.append("외인·기관 %d일 연속 동반 순매수" % days)
+    elif f3 > 0 and o3 > 0:
+        parts.append("당일 외인·기관 동반 순매수")
+    elif f3 > 0:
+        parts.append("외국인 순매수 유입")
+    elif o3 > 0:
+        parts.append("기관 순매수 유입")
+    if strength >= 0.05:
+        parts.append("순매수 강도 거래량의 %.0f%%" % (strength * 100))
+    t = x.get("tech") or {}
+    d20 = t.get("d20")
+    if d20 is not None and -2 <= d20 <= 2:
+        parts.append("20일선 부근 눌림 자리")
+    elif d20 is not None and 2 < d20 <= 7:
+        parts.append("20일선 돌파 초기(%+.1f%%)" % d20)
+    if rep and rep.get("upside") is not None and rep["upside"] >= 10:
+        parts.append("%s 목표가 %+.0f%% 여력" % (rep.get("broker") or "증권사", rep["upside"]))
+    if not parts:
+        parts = [x.get("why") or "5축 신호 상위"]
+    return " · ".join(parts[:3])
+
+
+def tomorrow_strategy(x, sup):
+    t = x.get("tech") or {}
+    d20 = t.get("d20")
+    pos = t.get("pos")
+    ratio = x.get("ratio") or 0
+    days = sup.get("days") or 0
+    if ratio <= -2.5:
+        return "시초 반등 확인 후 진입 — 약세 지속이면 관망"
+    if d20 is not None and d20 <= -3:
+        return "20일선 아래 — 반등 확인 후 소량 진입"
+    if d20 is not None and d20 <= 0:
+        return "눌림목 분할 — 20일선 지지 확인 후 매수"
+    if d20 is not None and d20 <= 3:
+        return "MA20 돌파 확인 — 시초가가 20일선 위에서 지지되면 진입"
+    if pos is not None and pos >= 0.93 and (d20 is None or d20 <= 7):
+        return "전고점 돌파 확인 매수 — 돌파 실패 시 당일 청산"
+    if d20 is not None and d20 <= 7:
+        return "시초 -1% 눌림 지정가 분할"
+    if d20 is not None and d20 <= 12:
+        return "시초 갭 추격 금지 — 20일선 회귀 시 분할"
+    if d20 is not None:
+        return "장 초반 관망 — 2차 눌림(전일 종가 부근)만 분할"
+    if days >= 2:
+        return "시초 강세 추격보다 10시 이후 눌림 분할"
+    return "시초가 5분 관망 후 분할 진입"
+
+
+def tomorrow_target(x, rep):
+    price = x.get("price") or 0
+    if rep and rep.get("goal"):
+        return "리포트 목표가 %s원 (%+.1f%%)" % (format(int(rep["goal"]), ","),
+                                                rep.get("upside") or 0)
+    high52 = (x.get("val") or {}).get("high52")
+    if high52 and price:
+        return "52주 고점 %s원 (%+.1f%%)" % (format(int(round(high52)), ","),
+                                             (high52 / price - 1) * 100)
+    ma20 = (x.get("tech") or {}).get("ma20")
+    if ma20:
+        return "MA20 %s원 회복 시 1차 목표" % format(int(round(ma20)), ",")
+    return "리포트·저항 없음 · 단기 상승분 익절"
+
+
+def tomorrow_risk(x, sup, rep):
+    t = x.get("tech") or {}
+    d20 = t.get("d20")
+    pos = t.get("pos")
+    ratio = x.get("ratio") or 0
+    if d20 is not None and d20 > 8:
+        return "20일선 %+.1f%% 이격 — 추격 시 되돌림 위험" % d20
+    if pos is not None and pos >= 0.97:
+        return "52주 최고가 근접 — 돌파 실패 시 급락 위험"
+    if ratio >= 3:
+        return "당일 %+.1f%% 상승분 반납 가능" % ratio
+    if rep and rep.get("upside") is not None and rep["upside"] < 5:
+        return "목표가 여력 %.0f%%로 제한" % rep["upside"]
+    keys = ("이격", "과열", "반납", "여력", "순매도", "거래대금", "최고가", "이탈")
+    for r in (x.get("risks") or []):
+        if any(k in r for k in keys):
+            return r
+    if d20 is not None and d20 > 7:
+        return "20일선 %+.1f%% 이격 — 추격 시 되돌림 위험" % d20
+    if (sup.get("days") or 0) >= 2:
+        return "연속 순매수 끊기면 탄력 둔화"
+    if not (sup.get("days") or 0):
+        return "연속 매수세 미확인 — 시초 수급 재확인"
+    return "외인·기관 순매수 중단 시 모멘텀 약화"
+
+
+def build_tomorrow_picks(scored, now, sess_state, limit=7):
+    """당일 종가 기준 익일 공략 후보 5~7종목"""
+    def ok_supply(sup):
+        f3, o3 = sup.get("f3") or 0, sup.get("o3") or 0
+        return ((f3 > 0 and o3 > 0) or (sup.get("days") or 0) >= 2
+                or (f3 > 0 and (sup.get("strength") or 0) >= 0.02))
+
+    pool = []
+    for x in scored:
+        sup = x.get("supply") or {}
+        tech = x.get("tech") or {}
+        if (x.get("price") or 0) <= 0:
+            continue
+        if (x.get("ratio") or 0) >= 6:      # 당일 급등 과열 제외
+            continue
+        if tech.get("d20") is not None and tech["d20"] > 18:   # 20일선 이격 과대 제외
+            continue
+        pool.append(x)
+
+    tiers = [
+        lambda x: ok_supply(x.get("supply") or {}) and (x.get("value") or 0) >= 30,
+        lambda x: ok_supply(x.get("supply") or {}) and (x.get("value") or 0) >= 10,
+        lambda x: ok_supply(x.get("supply") or {}),
+        lambda x: (x.get("supply") or {}).get("f3", 0) > 0,
+        lambda x: True,
+    ]
+    chosen = []
+    seen = set()
+    ind_used = {}
+    for test in tiers:
+        for x in pool:
+            if len(chosen) >= limit:
+                break
+            if x["code"] in seen or not test(x):
+                continue
+            ind = ((x.get("ind") or {}).get("name") or x.get("market") or "-")
+            if ind_used.get(ind, 0) >= 2:      # 같은 업종 2종목까지만
+                continue
+            chosen.append(x)
+            seen.add(x["code"])
+            ind_used[ind] = ind_used.get(ind, 0) + 1
+        if len(chosen) >= 5:
+            break
+
+    items = []
+    for x in chosen:
+        sup = x.get("supply") or {}
+        rep = x.get("report")
+        items.append({
+            "code": x["code"], "name": x["name"], "market": x.get("market") or "",
+            "price": x.get("price"), "change_pct": x.get("ratio"),
+            "score": tomorrow_points(x, sup, rep, x.get("tech") or {}),
+            "alpha": x.get("score"),
+            "ind": (x.get("ind") or {}).get("name"),
+            "supply_days": sup.get("days") or 0,
+            "upside": (rep or {}).get("upside"),
+            "reason": tomorrow_reason(x, sup, rep),
+            "strategy": tomorrow_strategy(x, sup),
+            "target_hint": tomorrow_target(x, rep),
+            "risk": tomorrow_risk(x, sup, rep),
+        })
+    items.sort(key=lambda z: -z["score"])
+    strong = [z for z in items if z["score"] >= 50]
+    if len(strong) >= 5:
+        items = strong[:limit]
+    for i, z in enumerate(items):
+        z["rank"] = i + 1
+
+    tgt = next_trading_day(now.date())
+    after_close = sess_state in ("AFTER", "CLOSED")
+    if after_close:
+        note = ("당일 종가·수급 확정 기준입니다. 익일 시초가 갭이 크면 추격하지 말고 "
+                "제시한 공략 위치까지 기다리는 것을 전제로 한 후보입니다.")
+        mode = "CLOSE"
+    else:
+        note = ("장중 잠정 기준입니다. 마감 수급(15:30)이 확정되면 후보와 점수가 다시 계산됩니다.")
+        mode = "LIVE"
+    return {
+        "ok": len(items) >= 3,
+        "mode": mode,
+        "after_close": after_close,
+        "base_date": now.date().isoformat(),
+        "base_date_label": now.strftime("%m/%d"),
+        "target_date": tgt.isoformat() if tgt else "",
+        "target_date_label": tgt.strftime("%m/%d") if tgt else "",
+        "label": "내일 투자 추천 종목" if after_close else "익일·단기 주목 후보",
+        "note": note,
+        "basis": "5축 스코어 + 당일 외인·기관 동반/연속 순매수 + 과열 추격 배제 + 목표가 괴리율",
+        "items": items,
+    }
+
+
 # ---------------------------------------------------------------- pipeline
 def session_info(now):
     wd = now.weekday()
@@ -965,6 +1247,8 @@ def build_snapshot():
     if len(picks) < 6:
         picks = [x for x in scored if x.get("ratio", 0) < 10][:6]
 
+    tomorrow = build_tomorrow_picks(scored, now, session_info(now)[0])
+
     supply_list = sorted(scored, key=lambda x: -(x["supply"]["strength"] * 120 + x["score"] * 0.25))[:18]
     supply_list = [x for x in supply_list if x["supply"]["f3"] + x["supply"]["o3"] > 0][:14]
 
@@ -1037,17 +1321,19 @@ def build_snapshot():
         "industries": ind_out,
         "sector_lag": sector_lag,
         "picks": picks,
+        "tomorrow_picks": tomorrow,
         "supply": supply_list,
         "reports": reps_out,
         "sources": sources,
         "stats": {"universe": len(uniq), "scored": len(scored), "picks": len(picks),
+                  "tomorrow": len(tomorrow["items"]),
                   "reports": len(reps_out), "collect_ms": int((time.time() - t0) * 1000)},
         "meta": {"cached": False, "stale": False, "mode": "static", "built_at": built_at},
     }
 
     # ---- phase 4: 상세 JSON 대상 종목 (추천 + 수급 + 리포트 + 스코어 상위)
     detail_codes = []
-    for lst in (picks, supply_list):
+    for lst in (picks, tomorrow["items"], supply_list):
         for x in lst:
             if x["code"] not in detail_codes:
                 detail_codes.append(x["code"])
@@ -1119,6 +1405,14 @@ def build_snapshot():
             "as_of": built_at,
             "built_at": built_at,
         }
+
+    # 익일 추천 종목은 반드시 상세 JSON이 있어야 함(클릭 시 404 방지)
+    missing_tp = [z["code"] for z in tomorrow["items"] if z["code"] not in stocks]
+    if missing_tp:
+        log("      경고: 익일 추천 상세 누락 %s → 목록에서 제외" % ",".join(missing_tp))
+        tomorrow["items"] = [z for z in tomorrow["items"] if z["code"] in stocks]
+        for i, z in enumerate(tomorrow["items"]):
+            z["rank"] = i + 1
 
     # 검색 인덱스(경량)
     uni_items = []
