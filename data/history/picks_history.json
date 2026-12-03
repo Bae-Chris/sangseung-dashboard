@@ -1,0 +1,96 @@
+{
+ "ok": true,
+ "version": 1,
+ "days": {
+  "2026-12-03": {
+   "base_date": "2026-12-03",
+   "recorded_at": "2026-12-03T19:24:36+09:00",
+   "updated_at": "2026-12-03T19:27:06+09:00",
+   "source": "tomorrow_picks 전체 + picks Top5 (당일 종가)",
+   "items": [
+    {
+     "code": "059090",
+     "name": "미코",
+     "kind": "tomorrow",
+     "rank": 1,
+     "score": 78.5,
+     "base_price": 20700,
+     "last_close": 20750
+    },
+    {
+     "code": "034730",
+     "name": "SK",
+     "kind": "tomorrow",
+     "rank": 2,
+     "score": 78.0,
+     "base_price": 562000,
+     "also_picks": 1,
+     "last_close": 562000
+    },
+    {
+     "code": "017670",
+     "name": "SK텔레콤",
+     "kind": "tomorrow",
+     "rank": 3,
+     "score": 76.3,
+     "base_price": 70800,
+     "last_close": 71000
+    },
+    {
+     "code": "009830",
+     "name": "한화솔루션",
+     "kind": "tomorrow",
+     "rank": 4,
+     "score": 63.1,
+     "base_price": 24600,
+     "last_close": 24650
+    },
+    {
+     "code": "222800",
+     "name": "심텍",
+     "kind": "tomorrow",
+     "rank": 5,
+     "score": 53.7,
+     "base_price": 124300,
+     "last_close": 124300
+    },
+    {
+     "code": "278470",
+     "name": "에이피알",
+     "kind": "picks",
+     "rank": 2,
+     "score": 55,
+     "base_price": 318000,
+     "last_close": 318000
+    },
+    {
+     "code": "069960",
+     "name": "현대백화점",
+     "kind": "picks",
+     "rank": 3,
+     "score": 51,
+     "base_price": 83600,
+     "last_close": 83700
+    },
+    {
+     "code": "0039P0",
+     "name": "매드업",
+     "kind": "picks",
+     "rank": 4,
+     "score": 50,
+     "base_price": 10500,
+     "last_close": 10530
+    },
+    {
+     "code": "012450",
+     "name": "한화에어로스페이스",
+     "kind": "picks",
+     "rank": 5,
+     "score": 49,
+     "base_price": 745000,
+     "last_close": 745000
+    }
+   ]
+  }
+ }
+}

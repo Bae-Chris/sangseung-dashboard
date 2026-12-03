@@ -39,10 +39,13 @@ UA_DESKTOP = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.3
 YAHOO_HOSTS = ("https://query2.finance.yahoo.com", "https://query1.finance.yahoo.com")
 KST = dt.timezone(dt.timedelta(hours=9))
 
-MAX_DETAIL = 72          # data/stocks/*.json 으로 사전 생성할 상세 종목 수
+MAX_DETAIL = 270         # data/stocks/*.json 으로 사전 생성할 상세 종목 수(최소 250 보장)
+DETAIL_WORKERS = 28      # 심층 수집 병렬도 (429 방어를 위해 24~32 유지)
+HIST_KEEP_DAYS = 60      # picks_history.json 에 보관할 최대 거래일 수
 UNIVERSE_PAGES = {"KOSPI": 10, "KOSDAQ": 12}
 
 QUIET = False
+RUN_STATS = {"http429": 0, "deep_fail": 0}
 
 
 def log(msg):
@@ -82,15 +85,27 @@ SESSION = requests.Session()
 SESSION.headers.update(HDRS)
 
 
-def getj(path, timeout=6.0, tries=2):
+def getj(path, timeout=6.0, tries=3):
+    """네이버 금융 JSON. 429/403/503 은 Retry-After 를 존중해 짧게 백오프 후 재시도."""
     for i in range(tries):
         try:
             r = SESSION.get(BASE + path, timeout=timeout)
             if r.status_code == 200 and r.content:
                 return r.json()
+            if r.status_code in (429, 403, 503):
+                RUN_STATS["http429"] += 1
+                wait = 0.5 * (i + 1)
+                ra = r.headers.get("Retry-After")
+                if ra:
+                    try:
+                        wait = max(wait, min(3.0, float(ra)))
+                    except Exception:
+                        pass
+                time.sleep(wait)
+                continue
         except Exception:
             pass
-        time.sleep(0.25 * (i + 1))
+        time.sleep(0.2 * (i + 1))
     return None
 
 
@@ -1186,11 +1201,194 @@ def compute_regime(globals_, investors, breadth, indices):
             "basis": "글로벌 야간·환율·변동성·수급·시장 폭 단순 가중 (참고용)"}
 
 
-def build_snapshot():
+# ---------------------------------------------------------------- 추천 이력 · 사후 검증
+HIST_SUBDIR = "history"
+HIST_NAME = "picks_history.json"
+
+
+def history_path(out_dir):
+    return os.path.join(out_dir or "data", HIST_SUBDIR, HIST_NAME)
+
+
+def load_picks_history(out_dir):
+    """data/history/picks_history.json 로드. 없으면 빈 구조."""
+    try:
+        with open(history_path(out_dir), encoding="utf-8") as f:
+            d = json.load(f)
+        if isinstance(d, dict) and isinstance(d.get("days"), dict):
+            return d
+    except Exception:
+        pass
+    return {"ok": True, "version": 1, "days": {}}
+
+
+def record_picks_history(hist, snap, now, sess_state, trading_date):
+    """장 마감 이후(15:30~) 당일(base_date) 종가 기준 추천을 idempotent하게 기록.
+    - 대상: tomorrow_picks 전체 + picks Top5
+    - 이미 당일 기록이 있으면 종목·순위는 유지하고 종가(last_close)만 최신값으로 보정
+    """
+    if now.weekday() >= 5:
+        return False
+    if sess_state not in ("AFTER", "CLOSED"):
+        return False
+    if now.hour * 60 + now.minute < 15 * 60 + 30:
+        return False
+    if not trading_date or trading_date != now.date().isoformat():
+        return False                      # 휴장일: 시세 기준일이 오늘이 아님
+    if not snap.get("picks"):
+        return False
+
+    items = []
+    seen = set()
+    for z in (snap.get("tomorrow_picks") or {}).get("items") or []:
+        if not z.get("code") or z["code"] in seen:
+            continue
+        seen.add(z["code"])
+        items.append({"code": z["code"], "name": z.get("name"), "kind": "tomorrow",
+                      "rank": z.get("rank"), "score": z.get("score"),
+                      "base_price": int(z.get("price") or 0)})
+    for i, z in enumerate((snap.get("picks") or [])[:5]):
+        if not z.get("code"):
+            continue
+        if z["code"] in seen:
+            for it in items:
+                if it["code"] == z["code"]:
+                    it["also_picks"] = i + 1
+            continue
+        seen.add(z["code"])
+        items.append({"code": z["code"], "name": z.get("name"), "kind": "picks",
+                      "rank": i + 1, "score": z.get("score"),
+                      "base_price": int(z.get("price") or 0)})
+    if not items:
+        return False
+
+    day = hist["days"].get(trading_date)
+    if day:
+        old = {x.get("code"): x for x in day.get("items") or []}
+        for x in items:
+            o = old.get(x["code"])
+            if not o:
+                continue
+            if not o.get("base_price"):
+                o["base_price"] = x["base_price"]
+            o["last_close"] = x["base_price"]
+        day["updated_at"] = now.isoformat(timespec="seconds")
+        return False
+
+    hist["days"][trading_date] = {
+        "base_date": trading_date,
+        "recorded_at": now.isoformat(timespec="seconds"),
+        "updated_at": now.isoformat(timespec="seconds"),
+        "source": "tomorrow_picks 전체 + picks Top5 (당일 종가)",
+        "items": items,
+    }
+    return True
+
+
+def prune_history(hist):
+    keys = sorted(hist["days"].keys())
+    for k in keys[:-HIST_KEEP_DAYS]:
+        hist["days"].pop(k, None)
+
+
+def candle_series(candles):
+    """raw 캔들 → [(YYYY-MM-DD, 종가)] 최신순"""
+    out = []
+    for c in candles or []:
+        d = str(c.get("localTradedAt") or "")[:10]
+        px = num(c.get("closePrice"))
+        if len(d) == 10 and px:
+            out.append((d, px))
+    out.sort(key=lambda x: x[0], reverse=True)
+    return out
+
+
+def track_stats(rows):
+    cur = [r["ret_current"] for r in rows if r.get("ret_current") is not None]
+    nxt = [r["ret_next"] for r in rows if r.get("ret_next") is not None]
+    return {"n": len(rows), "n_current": len(cur), "n_next": len(nxt),
+            "avg_return": round(mean(cur), 2) if cur else None,
+            "win_rate": round(sum(1 for x in cur if x > 0) / len(cur) * 100, 1) if cur else None,
+            "avg_return_next": round(mean(nxt), 2) if nxt else None,
+            "win_rate_next": round(sum(1 for x in nxt if x > 0) / len(nxt) * 100, 1) if nxt else None}
+
+
+def compute_track_record(hist, series_by_code, snap, now):
+    """기록된 거래일별 종목 수익률(현재가·익일 종가 대비)과 승률·평균을 계산."""
+    days_detail = []
+    tot_cur, tot_next = [], []
+    latest_trading = (snap.get("data_time") or "")[:10]
+
+    for d in sorted(hist["days"].keys()):
+        day = hist["days"][d]
+        rows = []
+        for it in day.get("items") or []:
+            code = it.get("code")
+            pairs = series_by_code.get(code) or []
+            base = it.get("base_price") or 0
+            if not base and pairs:
+                for dd, px in pairs:
+                    if dd == d:
+                        base = px
+                        break
+            cur = pairs[0][1] if pairs else None
+            next_close = None
+            ahead = [px for dd, px in pairs if dd > d] if pairs else []
+            if ahead:
+                next_close = ahead[-1]          # 최신순이므로 가장 가까운 다음 거래일
+            ret_cur = round((cur / base - 1) * 100, 2) if (base and cur and d != latest_trading) else None
+            ret_next = round((next_close / base - 1) * 100, 2) if (base and next_close) else None
+            rows.append({"code": code, "name": it.get("name"), "kind": it.get("kind"),
+                         "rank": it.get("rank"), "score": it.get("score"),
+                         "base_price": int(base) if base else 0,
+                         "current_price": int(cur) if cur else None,
+                         "ret_current": ret_cur,
+                         "next_close": int(next_close) if next_close else None,
+                         "ret_next": ret_next})
+            if ret_cur is not None:
+                tot_cur.append(ret_cur)
+            if ret_next is not None:
+                tot_next.append(ret_next)
+        nxt = next_trading_day(dt.date.fromisoformat(d)) if len(d) == 10 else None
+        days_detail.append({"date": d, "label": d[5:].replace("-", "/"),
+                            "next_label": nxt.strftime("%m/%d") if nxt else "",
+                            "items": rows, "stats": track_stats(rows)})
+
+    overall = {"n": len(tot_cur),
+               "avg_return": round(mean(tot_cur), 2) if tot_cur else None,
+               "win_rate": round(sum(1 for x in tot_cur if x > 0) / len(tot_cur) * 100, 1) if tot_cur else None,
+               "avg_return_next": round(mean(tot_next), 2) if tot_next else None,
+               "win_rate_next": round(sum(1 for x in tot_next if x > 0) / len(tot_next) * 100, 1) if tot_next else None}
+
+    days = sorted(hist["days"].keys())
+    start = days[0] if days else ""
+    start_label = start[5:].replace("-", "/") if start else ""
+    if days and not tot_next:
+        nxt = next_trading_day(now.date())
+        note = ("%s부터 이력 누적 시작 · 내일(%s) 장중/마감부터 실시간 수익률 자동 집계"
+                % (start_label, nxt.strftime("%m/%d") if nxt else ""))
+    elif tot_next:
+        note = ("%d거래일 기록 · 익일 종가 기준 평균 %+.2f%% · 승률 %.0f%%"
+                % (len(days), overall["avg_return_next"], overall["win_rate_next"] or 0))
+    elif tot_cur:
+        note = ("%d거래일 기록 · 현재가 기준 평균 %+.2f%% · 승률 %.0f%%"
+                % (len(days), overall["avg_return"], overall["win_rate"] or 0))
+    else:
+        note = "기록이 쌓이면 수익률·승률이 자동 집계됩니다."
+
+    return {"ok": bool(days), "started_at": start, "start_label": start_label,
+            "updated_at": now.isoformat(timespec="seconds"),
+            "days": len(days), "latest_date": days[-1] if days else "",
+            "note": note, "summary": overall, "days_detail": days_detail,
+            "basis": ("기준가 = 추천 당일 종가 · 현재가 = 최신 종가 · 익일 종가 = 기준일 다음 거래일 종가. "
+                      "승률 = 수익률 양수 비율(단순 참고용, 수수료·세금 미반영)")}
+
+
+def build_snapshot(out_dir=None):
     t0 = time.time()
     now = now_kst()
     today = now.date()
-    ex = ThreadPoolExecutor(max_workers=24)
+    ex = ThreadPoolExecutor(max_workers=DETAIL_WORKERS)
 
     log("[1/7] 시장·업종·글로벌 수집 중…")
     phase1 = [
@@ -1478,29 +1676,48 @@ def build_snapshot():
         "meta": {"cached": False, "stale": False, "mode": "static", "built_at": built_at},
     }
 
-    # ---- phase 4: 상세 JSON 대상 종목 (추천 + 수급 + 리포트 + 스코어 상위)
+    # ---- phase 4: 상세 JSON 대상 종목 (시총 상위 + 추천 · 수급 · 리포트 · 스코어 상위)
     detail_codes = []
+
+    def add_detail(c):
+        if c and c not in detail_codes:
+            detail_codes.append(c)
+
     for lst in (picks, tomorrow["items"], supply_list):
         for x in lst:
-            if x["code"] not in detail_codes:
-                detail_codes.append(x["code"])
+            add_detail(x["code"])
     for r in reps_out:
-        if r["code"] and r["code"] not in detail_codes:
-            detail_codes.append(r["code"])
+        add_detail(r["code"])
+
+    # 시총 상위(코스피·코스닥): 검색에서 상위권 종목을 눌렀을 때 상세 시트가 바로 열리도록
+    cap_sorted = sorted((s for s in uniq.values()
+                         if s.get("code") and (s.get("price") or 0) > 0
+                         and not is_fund(s.get("name")) and not is_preferred(s.get("name"))),
+                        key=lambda s: -(s.get("cap") or 0))
+    for s in cap_sorted:
+        if len(detail_codes) >= MAX_DETAIL:
+            break
+        add_detail(s["code"])
     for x in scored:
         if len(detail_codes) >= MAX_DETAIL:
             break
-        if x["code"] not in detail_codes:
-            detail_codes.append(x["code"])
+        add_detail(x["code"])
     detail_codes = detail_codes[:MAX_DETAIL]
 
-    log("[4/7] 상세 JSON 생성 중… (%d종목)" % len(detail_codes))
+    log("[4/7] 상세 JSON 생성 중… (%d종목 · 시총 상위 %d)" % (len(detail_codes), len(cap_sorted)))
     need_deep = [c for c in detail_codes if c not in deep_by_code]
     if need_deep:
         rd = run_batch(ex, [("deep_%s" % c, fetch_stock_deep, (c,)) for c in need_deep],
-                       time.time() + 80)
+                       time.time() + 75)
+        missed = []
         for c in need_deep:
-            deep_by_code[c] = rd.get("deep_%s" % c) or (None, None)
+            v = rd.get("deep_%s" % c)
+            if not v:
+                missed.append(c)
+            deep_by_code[c] = v or (None, None)
+        if missed:
+            RUN_STATS["deep_fail"] += len(missed)
+            log("      심층 미수집 %d종목(시세만으로 상세 생성): %s" % (len(missed), ",".join(missed[:8])))
 
     r5 = run_batch(ex, [("disc_%s" % c, fetch_disclosure, (c,)) for c in detail_codes],
                    time.time() + 60)
@@ -1512,6 +1729,9 @@ def build_snapshot():
         closes = closes_of(candles)
         vols = vols_of(candles)
         price = closes[0] if closes else (s.get("price") or 0)
+        if not price:
+            RUN_STATS["deep_fail"] += 1
+            continue                       # 시세도 차트도 없으면 상세 생성 불가
         ratio = s.get("ratio")
         if ratio is None:
             ratio = num((candles or [{}])[0].get("fluctuationsRatio")) if candles else 0
@@ -1579,16 +1799,54 @@ def build_snapshot():
     universe_doc = {"ok": True, "built_at": built_at, "as_of": built_at,
                     "count": len(uni_items), "items": uni_items}
 
+    # ---- 추천 이력 기록 · 사후 검증(track_record)
+    trading_date = str(data_time or "")[:10]
+    hist = load_picks_history(out_dir)
+    recorded = record_picks_history(hist, snap, now, sess_state, trading_date)
+    prune_history(hist)
+
+    series_by_code = {}
+    hist_codes = set()
+    for d, day in hist["days"].items():
+        for it in day.get("items") or []:
+            if it.get("code"):
+                hist_codes.add(it["code"])
+    for c in hist_codes:
+        integ, candles = deep_by_code.get(c) or (None, None)
+        ser = candle_series(candles)
+        if ser:
+            series_by_code[c] = ser
+    miss_hist = sorted(c for c in hist_codes if c not in series_by_code)[:40]
+    if miss_hist:
+        rh = run_batch(ex, [("hist_%s" % c, fetch_stock_deep, (c,)) for c in miss_hist],
+                       time.time() + 20)
+        for c in miss_hist:
+            integ, candles = rh.get("hist_%s" % c) or (None, None)
+            ser = candle_series(candles)
+            if ser:
+                series_by_code[c] = ser
+
+    track = compute_track_record(hist, series_by_code, snap, now)
+    snap["track_record"] = track
+    snap["stats"]["track_days"] = track["days"]
+    snap["stats"]["track_items"] = sum(len(d["items"]) for d in track["days_detail"])
+    if recorded:
+        log("      추천 이력 신규 기록: %s (%d종목)"
+            % (trading_date, len(hist["days"].get(trading_date, {}).get("items") or [])))
+
     manifest = {"app": "상승 데쉬보드", "version": "static-1", "built_at": built_at,
                 "mode": "GitHub Pages · 정적 JSON",
                 "stocks": sorted(stocks.keys()),
                 "stocks_count": len(stocks),
                 "universe_count": len(uni_items),
+                "history_file": "%s/%s" % (HIST_SUBDIR, HIST_NAME),
+                "history_days": track["days"],
+                "detail_target": MAX_DETAIL,
                 "schedule": "평일 08:30·08:50 / 09:00~15:30 매 30분 / 16:00·18:00 (KST)"}
 
-    log("[5/7] 산출물 스코어 %d종목 · 추천 %d · 수급 %d · 리포트 %d"
-        % (len(scored), len(picks), len(supply_list), len(reps_out)))
-    return snap, universe_doc, stocks, manifest, (time.time() - t0)
+    log("[5/7] 산출물 스코어 %d종목 · 추천 %d · 수급 %d · 리포트 %d · 상세 %d · 이력 %d거래일"
+        % (len(scored), len(picks), len(supply_list), len(reps_out), len(stocks), track["days"]))
+    return snap, universe_doc, stocks, manifest, hist, (time.time() - t0)
 
 
 def write_json(path, obj, compact=True):
@@ -1614,7 +1872,7 @@ def main():
 
     log("상승 데쉬보드 · 정적 데이터 빌드 시작 (%s KST)" % now_kst().strftime("%Y-%m-%d %H:%M:%S"))
     try:
-        snap, universe_doc, stocks, manifest, elapsed = build_snapshot()
+        snap, universe_doc, stocks, manifest, hist, elapsed = build_snapshot(out)
     except Exception as e:
         print("BUILD FAILED: %s" % e, file=sys.stderr)
         return 1
@@ -1625,6 +1883,7 @@ def main():
     for code, doc in stocks.items():
         write_json(os.path.join(out, "stocks", "%s.json" % code), doc)
     write_json(os.path.join(out, "manifest.json"), manifest)
+    write_json(os.path.join(out, HIST_SUBDIR, HIST_NAME), hist, compact=False)
     # 지난 실행에서 만든 상세 파일 중 이번 대상이 아닌 것은 정리
     sdir = os.path.join(out, "stocks")
     keep = {"%s.json" % c for c in stocks}
@@ -1633,6 +1892,16 @@ def main():
             if fn.endswith(".json") and fn not in keep:
                 os.remove(os.path.join(sdir, fn))
 
+    # manifest.json ↔ data/stocks/*.json 100% 일치 검증
+    files = {fn[:-5] for fn in os.listdir(sdir) if fn.endswith(".json")} if os.path.isdir(sdir) else set()
+    if files != set(stocks.keys()) or set(manifest["stocks"]) != set(stocks.keys()):
+        print("MANIFEST MISMATCH: manifest=%d files=%d stocks=%d"
+              % (len(manifest["stocks"]), len(files), len(stocks)), file=sys.stderr)
+        return 1
+    if len(stocks) < 250:
+        print("DETAIL COVERAGE SHORT: %d (<250)" % len(stocks), file=sys.stderr)
+        return 1
+
     def size(p):
         return os.path.getsize(p) / 1024.0
 
@@ -1640,8 +1909,12 @@ def main():
     log("      live.json      %7.1f KB" % size(os.path.join(out, "live.json")))
     log("      universe.json  %7.1f KB (%d종목)" % (size(os.path.join(out, "universe.json")),
                                                    universe_doc["count"]))
-    log("      stocks/*.json  %7.1f KB (%d파일)" % (
+    log("      stocks/*.json  %7.1f KB (%d파일 · manifest 일치)" % (
         sum(size(os.path.join(sdir, "%s.json" % c)) for c in stocks), len(stocks)))
+    log("      history/%s  %6.1f KB (%d거래일)" % (
+        HIST_NAME, size(history_path(out)), snap.get("track_record", {}).get("days", 0)))
+    log("      추천 성적표: %s" % (snap.get("track_record", {}).get("note") or "—"))
+    log("      429 응답 %d회 · 심층 실패 %d종목" % (RUN_STATS["http429"], RUN_STATS["deep_fail"]))
     log("      기준시각 %s · 세션 %s" % (snap["data_time"], snap["session"]["label"]))
     return 0
 

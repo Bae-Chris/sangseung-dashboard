@@ -69,6 +69,10 @@ header.app{
 .sep{color:var(--tx3);opacity:.6}
 .badge{font-size:10.5px;padding:2px 7px;border-radius:999px;border:1px solid var(--line);color:var(--tx2);background:var(--card)}
 .badge.ok{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 40%,transparent)}
+.badge.fresh{font-variant-numeric:tabular-nums}
+.badge.fresh.ok{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 34%,transparent)}
+.badge.fresh.warn{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,transparent);
+  background:color-mix(in srgb,var(--warn) 12%,var(--card))}
 
 /* tabs */
 nav.tabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:0 14px 10px;max-width:1120px;margin:0 auto}
@@ -160,7 +164,12 @@ section.tab.active{display:block;animation:fade .22s ease-out}
 .ring{ --p:60; width:46px;height:46px;border-radius:50%;flex:0 0 auto;display:grid;place-items:center;position:relative;
   background:conic-gradient(var(--accent) calc(var(--p)*1%),var(--line-soft) 0)}
 .ring::after{content:"";position:absolute;inset:5px;border-radius:50%;background:var(--card)}
-.ring b{position:relative;z-index:1;font-family:var(--mono);font-size:14px;font-weight:700;letter-spacing:-.04em}
+.ring b{position:relative;z-index:1;font-family:var(--mono);font-size:14px;font-weight:700;letter-spacing:-.04em;
+  line-height:1;transform:translateY(-3px)}
+.ring .rl{position:absolute;left:0;right:0;bottom:6px;z-index:1;text-align:center;
+  font-size:7.5px;font-weight:800;letter-spacing:.02em;color:var(--tx3);line-height:1}
+.ring.basic{background:conic-gradient(var(--violet) calc(var(--p)*1%),var(--line-soft) 0)}
+.ring.basic .rl{color:var(--violet)}
 .ring.mid{background:conic-gradient(var(--accent2) calc(var(--p)*1%),var(--line-soft) 0)}
 .ring.low{background:conic-gradient(var(--tx3) calc(var(--p)*1%),var(--line-soft) 0)}
 
@@ -341,6 +350,8 @@ section.tab.active{display:block;animation:fade .22s ease-out}
 .tmrw-head .h-l{flex:1;min-width:0}
 .tmrw-head h2{font-size:17.5px;font-weight:800;letter-spacing:-.035em;margin-top:3px}
 .tmrw-head p{font-size:11px;color:var(--tx3);margin-top:4px;line-height:1.45}
+.tmrw-head p.tscorenote{color:var(--tx2);font-size:10.5px;margin-top:5px;
+  padding-left:7px;border-left:2px solid color-mix(in srgb,var(--accent) 55%,transparent)}
 .tbadge{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;font-weight:800;
   padding:3px 9px;border-radius:999px;color:var(--accent);
   background:color-mix(in srgb,var(--accent) 12%,transparent);
@@ -375,6 +386,40 @@ section.tab.active{display:block;animation:fade .22s ease-out}
 .trow.warn .tk{color:var(--warn);background:color-mix(in srgb,var(--warn) 11%,transparent)}
 .trow .tv{color:var(--tx2);flex:1;min-width:0}
 .tfoot{font-size:10px;color:var(--tx3);line-height:1.55;margin-top:10px}
+
+/* ---------- 추천 성적표(track record) ---------- */
+.trk{border-radius:20px;padding:15px 14px 12px;margin-bottom:12px;
+  background:linear-gradient(165deg,var(--card-hi),var(--card));
+  border:1px solid var(--line-soft)}
+.trk-head{display:flex;align-items:flex-start;gap:10px;margin-bottom:10px}
+.trk-head .h-l{flex:1;min-width:0}
+.trk-head h2{font-size:16px;font-weight:800;letter-spacing:-.03em;margin-top:3px}
+.trk-head p{font-size:11px;color:var(--tx3);margin-top:4px;line-height:1.45}
+.trk-sum{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.trk-sum .k{display:flex;align-items:baseline;gap:5px;padding:5px 9px;border-radius:9px;
+  background:var(--card);border:1px solid var(--line-soft);font-size:10.5px;color:var(--tx3)}
+.trk-sum .k b{font-family:var(--mono);font-size:12.5px;font-weight:750;color:var(--tx)}
+.trk-sum .k b.up{color:var(--up)} .trk-sum .k b.down{color:var(--down)}
+.trk-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.trk table{width:100%;min-width:560px;border-collapse:collapse;font-size:11px}
+.trk th{font-size:10px;font-weight:700;color:var(--tx3);text-align:right;padding:6px 6px;
+  border-bottom:1px solid var(--line);white-space:nowrap}
+.trk th:first-child,.trk th.l,.trk td.l{text-align:left}
+.trk td{padding:7px 6px;border-bottom:1px solid var(--line-soft);text-align:right;font-family:var(--mono);
+  white-space:nowrap;color:var(--tx2)}
+.trk td.n{font-family:var(--font);color:var(--tx);font-weight:650}
+.trk td .tag{font-family:var(--font);font-size:9.5px;font-weight:700;padding:1px 6px;border-radius:6px;
+  color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.trk td .tag.picks{color:var(--violet);background:color-mix(in srgb,var(--violet) 13%,transparent)}
+.trk .dayrow td{font-family:var(--font);font-size:10.5px;font-weight:800;color:var(--tx3);
+  background:var(--line-soft);padding:5px 6px}
+@media (max-width:640px){
+  .trk table{min-width:0}
+  .trk .col-cur,.trk .col-next{display:none}
+  .trk th,.trk td{padding:6px 4px}
+}
+.trk-foot{font-size:10px;color:var(--tx3);line-height:1.55;margin-top:9px}
+.trk-empty{font-size:11.5px;color:var(--tx3);padding:4px 0}
 
 /* ---------- 정적 데이터 안내 ---------- */
 .nvlink{display:block;text-align:center;padding:12px;border-radius:12px;background:var(--card);
@@ -414,6 +459,7 @@ footer.app-foot b{color:var(--tx2);font-weight:600}
     <span class="sep">·</span>
     <span id="asOf">—</span>
     <span class="grow"></span>
+    <span class="badge fresh" id="freshBadge" title="데이터 생성 시각 기준 경과">—</span>
     <span class="badge" id="srcBadge" title="데이터 생성 시각">데이터 로딩</span>
   </div>
   <nav class="tabs" id="tabs" role="tablist" aria-label="대시보드 탭"></nav>
@@ -545,6 +591,34 @@ function builtFull(d){
   var t=(d&&d.built_at)||"";
   return t?t.slice(0,10)+" "+t.slice(11,16):"—";
 }
+/* 데이터 신선도(경과 시간) 배지 */
+function ageMinutes(iso){
+  if(!iso)return null;
+  var t=Date.parse(iso);
+  if(isNaN(t))return null;
+  return Math.max(0,Math.round((Date.now()-t)/60000));
+}
+function freshInfo(d){
+  d=d||S.data;
+  var m=d?ageMinutes(d.built_at||d.as_of):null;
+  var open=!!(d&&d.session&&d.session.state==="OPEN");
+  if(m==null)return {text:"갱신 시각 —",warn:false,min:null,open:open};
+  var text;
+  if(m<1)text="방금 전 갱신";
+  else if(m<60)text=m+"분 전 갱신";
+  else if(m<60*24)text=Math.round(m/60)+"시간 전 갱신";
+  else text=Math.round(m/1440)+"일 전 갱신";
+  var warn=open&&m>=40;
+  return {text:(warn?"⚠ ":"")+text,warn:warn,min:m,open:open};
+}
+function updateFresh(){
+  var el=$("#freshBadge");if(!el)return;
+  var f=freshInfo();
+  el.textContent=f.text;
+  el.className="badge fresh"+(f.warn?" warn":(f.min!=null&&f.min<40?" ok":""));
+  el.title=(f.min==null?"데이터 생성 시각 미확인":"데이터 생성 후 "+f.min+"분 경과")+
+    (f.open?" · 장중 정상 갱신 주기 30분":" · 장외")+(f.warn?" · 40분 이상 경과로 지연":"");
+}
 function whenManifest(){
   if(MF)return Promise.resolve(MF);
   if(!MF_P)MF_P=api(bust(DATA_BASE+"manifest.json"),12000).then(function(d){MF=d||{stocks:[]};return MF;})
@@ -598,7 +672,7 @@ function refresh(){
 }
 
 /* ---------------- tabs ---------------- */
-var TABS=[{id:"home",label:"홈",sub:"선행 레이더"},{id:"picks",label:"매수추천",sub:"알파 스코어"},{id:"supply",label:"수급 선행",sub:"외인·기관"},{id:"reports",label:"리포트",sub:"목표가"},{id:"market",label:"업종·시장",sub:"순환매"},{id:"watch",label:"관심종목",sub:"내 목록"}];
+var TABS=[{id:"home",label:"홈",sub:"선행 레이더"},{id:"picks",label:"매수추천",sub:"5축 기본 점수"},{id:"supply",label:"수급 선행",sub:"외인·기관"},{id:"reports",label:"리포트",sub:"목표가"},{id:"market",label:"업종·시장",sub:"순환매"},{id:"watch",label:"관심종목",sub:"내 목록"}];
 function buildTabs(){
   var h="";TABS.forEach(function(t){
     h+='<button role="tab" data-tab="'+t.id+'" aria-selected="'+(S.tab===t.id)+'">'+t.label+'<small>'+t.sub+'</small></button>';
@@ -622,6 +696,7 @@ function render(){
   }
   var d=S.data;
   $("#asOf").textContent="시세 "+hhmm(d.data_time||d.as_of)+" · 확인 "+timeAgo(S.lastFetch);
+  updateFresh();
   if(d.meta&&d.meta.stale)setStatus("stale","저장된 마지막 데이터");
   else if(!S.fetchError)setStatus("live",d.session?d.session.label:"데이터");
   var v=$("#view");
@@ -660,13 +735,13 @@ function flowBars(inv){
 
 function pickCard(p,i){
   var bcls=p.score>=65?"":(p.score>=50?" b2":" b3");
-  var rcls=p.score>=65?"":(p.score>=50?" mid":" low");
+  var rcls=p.score>=65?" basic":(p.score>=50?" mid":" low");
   var col=(p.ratio>0?C_UP:p.ratio<0?C_DOWN:"#888");
   var ind=p.ind&&p.ind.name?esc(p.ind.name)+(p.ind.rank&&p.ind.gcnt?" · 업종 "+p.ind.rank+"/"+p.ind.gcnt+"위":""):(p.market==="KOSDAQ"?"코스닥":"코스피");
   return '<article class="pick'+bcls+'" data-code="'+esc(p.code)+'" data-name="'+esc(p.name)+'">'+
     '<div class="pick-top"><span class="rank">'+String(i+1).padStart(2,"0")+'</span>'+
       '<div class="pick-id"><h3>'+esc(p.name)+'</h3><p>'+ind+' · 시총 '+capStr(p.cap)+' · 거래대금 '+fmt(p.value)+'억</p></div>'+
-      '<div class="ring '+rcls+'" style="--p:'+p.score+'"><b>'+p.score+'</b></div></div>'+
+      '<div class="ring '+rcls+'" style="--p:'+p.score+'" title="5축 기본 점수 '+p.score+'점 (중기 잣대)"><b>'+p.score+'</b><span class="rl">기본</span></div></div>'+
     '<div class="pick-price"><b>'+fmt(p.price)+'</b><span class="ch '+cl(p.ratio)+'">'+arrow(p.ratio)+' '+pct(p.ratio)+'</span>'+
       '<span class="sp">'+sparkline(p.spark,col,64,24)+'</span></div>'+
     (p.report&&p.report.goal?'<div class="pick-goal">목표가 '+fmt(p.report.goal)+'원 <b>'+pct1(p.report.upside)+'</b>'+(p.report.broker?' · '+esc(p.report.broker):'')+'</div>':'')+
@@ -684,7 +759,7 @@ function tomorrowCard(p,i){
   return '<article class="tcard'+(i<3?" top":"")+'" data-code="'+esc(p.code)+'" data-name="'+esc(p.name)+'">'+
     '<div class="tcard-top"><span class="trank">'+String(i+1).padStart(2,"0")+'</span>'+
       '<div class="tid"><h3>'+esc(p.name)+'</h3><p>'+sub+'</p></div>'+
-      '<div class="ring'+cls+'" style="--p:'+Math.round(p.score)+'" title="익일 공략 점수"><b>'+Math.round(p.score)+'</b></div></div>'+
+      '<div class="ring'+cls+'" style="--p:'+Math.round(p.score)+'" title="익일 적합도 '+p.score+'점 (익일 공략 가중)"><b>'+Math.round(p.score)+'</b><span class="rl">익일</span></div></div>'+
     '<div class="tprice"><b>'+fmt(p.price)+'</b><span class="'+cl(chg)+'">'+arrow(chg)+' '+pct(chg)+'</span></div>'+
     (p.target_hint?'<div class="tgoal">◎ '+esc(p.target_hint)+'</div>':'')+
     '<p class="treason">'+esc(p.reason)+'</p>'+
@@ -703,9 +778,57 @@ function renderTomorrow(d){
      '<span class="tbadge'+(hot?" hot":"")+'">'+(hot?"종가 확정 · "+(tp.target_date_label||"")+" 09:00 대응":"장중 · 익일·단기 주목 후보")+'</span>'+
      '<h2>내일 투자 추천 종목</h2>'+
      '<p>'+esc(tp.base_date_label||"")+' 종가·수급 기준 → '+esc(tp.target_date_label||"")+' 개장 대응 · '+esc(tp.basis||"")+'</p>'+
+     '<p class="tscorenote">점수 = 익일 적합도(수급·과열 배제·목표가 가중) — 아래 매수추천의 5축 기본 점수와는 다른 잣대입니다.</p>'+
      '</div><span class="tcount">'+tp.items.length+'종목</span></div>';
   h+='<div class="tgrid">'+tp.items.map(tomorrowCard).join("")+'</div>';
-  h+='<p class="tfoot">'+esc(tp.note||"")+' 점수를 누르면 5축 분해와 리포트를 볼 수 있습니다.</p>';
+  h+='<p class="tfoot">'+esc(tp.note||"")+' 점수는 익일 적합도(0~99)이며, 카드의 숫자를 누르면 5축 분해와 리포트를 볼 수 있습니다.'+'</p>';
+  h+='</section>';
+  return h;
+}
+
+/* ---------------- 추천 성적표(track record) ---------------- */
+function kindLabel(k){return k==="tomorrow"?"익일 추천":"매수추천";}
+function retCell(v){
+  if(v==null)return '<span class="dim2">—</span>';
+  return '<span class="'+cl(v)+'">'+pct1(v)+'</span>';
+}
+function renderTrackRecord(d){
+  var tr=d&&d.track_record;
+  if(!tr||!tr.days_detail||!tr.days_detail.length){
+    return '<section class="trk" aria-label="추천 성적표"><div class="trk-head"><div class="h-l">'+
+      '<span class="tbadge">사후 검증</span><h2>추천 성적표</h2>'+
+      '<p>아직 기록된 추천 이력이 없습니다. 장 마감(15:30) 이후 기준가가 자동 기록됩니다.</p></div></div></section>';
+  }
+  var sum=tr.summary||{};
+  var rowN=0;(tr.days_detail||[]).forEach(function(day){rowN+=(day.items||[]).length;});
+  var h='<section class="trk" aria-label="추천 성적표">';
+  h+='<div class="trk-head"><div class="h-l"><span class="tbadge">사후 검증</span><h2>추천 성적표</h2>'+
+     '<p>'+esc(tr.note||"")+'</p></div><span class="tcount">'+tr.days+'거래일</span></div>';
+  h+='<div class="trk-sum">'+
+     '<span class="k">기록 <b>'+rowN+'종목</b></span>'+
+     '<span class="k">평균 수익률 <b class="'+cl(sum.avg_return)+'">'+(sum.avg_return==null?"—":pct1(sum.avg_return))+'</b></span>'+
+     '<span class="k">승률 <b>'+(sum.win_rate==null?"—":Math.round(sum.win_rate)+"%")+'</b></span>'+
+     '<span class="k">익일 평균 <b class="'+cl(sum.avg_return_next)+'">'+(sum.avg_return_next==null?"—":pct1(sum.avg_return_next))+'</b></span>'+
+     '<span class="k">익일 승률 <b>'+(sum.win_rate_next==null?"—":Math.round(sum.win_rate_next)+"%")+'</b></span>'+
+     '</div>';
+  h+='<div class="trk-wrap"><table><thead><tr><th class="l">종목</th><th class="l">구분</th><th>기준가</th>'+
+     '<th class="col-cur">현재가</th><th>수익률</th><th class="col-next">익일 종가</th><th>익일 수익률</th></tr></thead><tbody>';
+  tr.days_detail.slice().reverse().forEach(function(day){
+    h+='<tr class="dayrow"><td colspan="7">'+esc(day.label)+' 종가 기준 · 다음 거래일 '+
+       esc(day.next_label||"—")+'</td></tr>';
+    (day.items||[]).forEach(function(r){
+      h+='<tr><td class="l n">'+esc(r.name||r.code)+'</td>'+
+         '<td class="l"><span class="tag'+(r.kind==="picks"?" picks":"")+'">'+kindLabel(r.kind)+
+         (r.also_picks?" · 매수 "+r.also_picks+"위":"")+'</span></td>'+
+         '<td>'+fmt(r.base_price)+'</td>'+
+         '<td class="col-cur">'+(r.current_price?fmt(r.current_price):"—")+'</td>'+
+         '<td>'+retCell(r.ret_current)+'</td>'+
+         '<td class="col-next">'+(r.next_close?fmt(r.next_close):"—")+'</td>'+
+         '<td>'+retCell(r.ret_next)+'</td></tr>';
+    });
+  });
+  h+='</tbody></table></div>';
+  h+='<p class="trk-foot">'+esc(tr.basis||"")+' · 기록은 data/history/picks_history.json 에 누적됩니다.</p>';
   h+='</section>';
   return h;
 }
@@ -735,7 +858,7 @@ function renderHome(d){
      '<div class="kpi"><b class="accent" style="color:var(--accent)">'+upRep+'</b><span>목표가<br>+15%↑ 리포트</span></div>'+
      '<div class="kpi"><b style="color:var(--violet)">'+lag+'</b><span>순환매<br>후발 업종</span></div>'+
      '</div>';
-  h+='<div class="card-head" style="margin:14px 0 8px"><h2 style="font-size:13px">알파 스코어 톱</h2><span class="grow"></span><span class="sub">'+(d.breadth?("상승 "+Math.round((d.breadth.up/(d.breadth.total||1))*100)+"%"):"")+'</span></div>';
+  h+='<div class="card-head" style="margin:14px 0 8px"><h2 style="font-size:13px">5축 기본 점수 톱</h2><span class="grow"></span><span class="sub">'+(d.breadth?("상승 "+Math.round((d.breadth.up/(d.breadth.total||1))*100)+"%"):"")+'</span></div>';
   h+=picks.slice(0,3).map(pickCard).join("");
   h+='</div>';
   h+='</div>';
@@ -752,6 +875,7 @@ function renderHome(d){
   }
 
   h+='</div>';
+  h+=renderTrackRecord(d);
   h+=globalStrip(d.global||[]);
   return h;
 }
@@ -794,7 +918,7 @@ function radarCard(d){
     h+='<text x="'+(cx+6).toFixed(1)+'" y="'+(cy+3).toFixed(1)+'">'+esc(p.name.length>6?p.name.slice(0,6):p.name)+'</text>';
   });
   h+='</svg><div class="chips" style="justify-content:center;margin:2px 0 8px">'+
-     '<span class="chip a">알파 65↑</span><span class="chip">알파 50~64</span><span class="chip">알파 50 미만</span>'+
+     '<span class="chip a">기본 65↑</span><span class="chip">기본 50~64</span><span class="chip">기본 50 미만</span>'+
      '<span class="chip">연한 점 = 리포트 없는 종목</span></div></div>';
   return h;
 }
@@ -812,10 +936,12 @@ function renderPicks(d){
   var picks=d.picks||[];
   var h=noticeSmall();
   h+='<div class="notice sm" style="background:var(--card);border-color:var(--line-soft)"><b style="color:var(--accent2)">산정</b> 수급25 · 리포트20 · 기술적25 · 업종15 · 밸류15 = 100점. <span class="dim2">60↑ 강한 선행 · 50~59 선행 신호 · 40~49 관찰 · 당일 +8%↑ 종목은 사후 추격으로 제외</span></div>';
+  h+='<div class="notice sm" style="background:var(--card);border-color:var(--line-soft)"><b style="color:var(--violet)">점수 구분</b> 이 탭의 점수는 <b>5축 기본 점수</b>(중기 잣대, 링 라벨 ‘기본’)입니다. 위 ‘내일 투자 추천’의 <b>익일 적합도</b>(링 라벨 ‘익일’)는 익일 공략용 가중치를 더한 별개 점수라 같은 종목도 숫자가 다릅니다.</div>';
   if(d.context_note)h+='<div class="notice sm"><b>장세</b> '+esc(d.context_note)+'</div>';
   h+=renderTomorrow(d);
   if(!picks.length){return h+'<div class="empty"><div class="ic">📉</div><p>선행 조건을 통과한 종목이 없습니다.</p></div>';}
   h+='<div class="picks-grid">'+picks.map(pickCard).join("")+'</div>';
+  h+=renderTrackRecord(d);
   h+='<p class="dim2" style="font-size:10.5px;margin-top:12px;line-height:1.6">기준 시각 '+(d.data_time||"").replace("T"," ").slice(0,16)+' · 종목을 누르면 신호 분해와 리포트를 볼 수 있습니다. 매수 권유가 아닌 정량 신호입니다.</p>';
   return h;
 }
@@ -835,7 +961,7 @@ function renderSupply(d){
       '<div class="px" style="text-align:right"><div class="mono" style="font-size:14px;font-weight:700">'+fmt(p.price)+'</div><div class="'+cl(p.ratio)+'" style="font-family:var(--mono);font-size:11px">'+pct(p.ratio)+'</div></div></div>'+
       '<div class="chips">'+(s.days?'<span class="chip a">동반매집 '+s.days+'일</span>':'')+
         ((p.tags||[]).slice(0,2).map(function(t){return '<span class="chip">'+esc(t)+'</span>';}).join(""))+
-        '<span class="chip">알파 '+p.score+'</span></div>'+
+        '<span class="chip">기본 '+p.score+'</span></div>'+
       '</div>';
   });
   h+='</div>';
@@ -1002,7 +1128,7 @@ function sheetHTML(d){
   var h='<div class="sh-head"><div style="flex:1"><h2>'+esc(d.name||d.code)+'</h2>'+
     '<div class="code">'+esc(d.code)+(d.ind&&d.ind.name?' · '+esc(d.ind.name):"")+'</div>'+
     '<div class="sh-price"><b class="'+(d.ratio>0?"up":d.ratio<0?"down":"")+'">'+fmt(d.price)+'</b><span class="'+cl(d.ratio)+'">'+arrow(d.ratio)+' '+pct(d.ratio)+'</span></div></div>'+
-    '<div class="ring '+(d.score>=65?"":d.score>=50?"mid":"low")+'" style="--p:'+d.score+'"><b>'+d.score+'</b></div>'+
+    '<div class="ring '+(d.score>=65?"basic":d.score>=50?"mid":"low")+'" style="--p:'+d.score+'" title="5축 기본 점수"><b>'+d.score+'</b><span class="rl">기본</span></div>'+
     '<button class="iconbtn" id="sheetClose" aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>';
 
   h+='<p class="why" style="font-size:12.5px;color:var(--tx2)">'+esc(d.why)+'</p>';
@@ -1164,6 +1290,7 @@ function boot(){
 
   fetchLive(false);
   setInterval(function(){
+    updateFresh();
     if(document.hidden)return;
     if(Date.now()-S.lastFetch>300000)fetchLive(false);
     else if(S.data){var el=$("#asOf");if(el)el.textContent="시세 "+hhmm(S.data.data_time||S.data.as_of)+" · 확인 "+timeAgo(S.lastFetch);}

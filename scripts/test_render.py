@@ -58,6 +58,8 @@ OUT.sheet = sheetHTML(T_STOCK);
 OUT.fallback = fallbackHTML("000660","SK하이닉스");
 OUT.built = builtLabel(T_DATA);
 OUT.notice = noticeSmall();
+OUT.fresh = freshInfo(T_DATA);
+OUT.track = renderTrackRecord(T_DATA);
 OUT.search = searchUniverse(T_UNI.items, "삼성").map(function(x){return x.code+":"+x.name;}).join(",");
 OUT.search2 = searchUniverse(T_UNI.items, "005930").map(function(x){return x.code+":"+x.name;}).join(",");
 window.__OUT = OUT;
@@ -103,6 +105,91 @@ need("watchOne", "삼성전자")
 need("sheet", stock["name"], "신호 분해", "60일 주가", "수급 (최근 3거래일)", "관심종목")
 need("fallback", "SK하이닉스", "finance.naver.com/item/main.naver?code=000660", "네이버 증권에서")
 need("notice", "데이터 생성")
+
+# ---- 3) 두 점수 체계 라벨 구분 (익일 적합도 / 5축 기본)
+need("home", '>익일</span>', "익일 적합도", '>기본</span>')
+need("picks", '>기본</span>', "5축 기본 점수", "점수 구분", '>익일</span>')
+need("sheet", '>기본</span>')
+if "알파 스코어" in (out.get("home") or ""):
+    fails.append("home: '알파 스코어' 라벨이 남아 있음")
+
+# ---- 4) 데이터 신선도 배지
+fresh = out.get("fresh") or {}
+if not isinstance(fresh, dict) or "갱신" not in str(fresh.get("text", "")):
+    fails.append("freshInfo: unexpected %r" % (fresh,))
+if 'id="freshBadge"' not in html:
+    fails.append("index.html: freshBadge 없음")
+if "updateFresh" not in html:
+    fails.append("index.html: updateFresh 없음")
+
+# ---- 1) 상세 JSON 커버리지 (시총 상위 + 추천·수급·리포트)
+repo_stocks = sorted(f[:-5] for f in os.listdir(REPO + "/data/stocks") if f.endswith(".json"))
+if len(repo_stocks) < 250:
+    fails.append("stocks coverage: %d files (<250)" % len(repo_stocks))
+if set(repo_stocks) != set(mf.get("stocks") or []):
+    fails.append("stocks coverage: manifest 불일치 (files %d / manifest %d)"
+                 % (len(repo_stocks), len(mf.get("stocks") or [])))
+if mf.get("stocks_count") != len(repo_stocks):
+    fails.append("manifest.stocks_count %r != %d" % (mf.get("stocks_count"), len(repo_stocks)))
+uni_by_cap = sorted((uni.get("items") or []), key=lambda x: -(x.get("cap") or 0))
+
+def _skip_detail(name):
+    n = (name or "").upper().replace(" ", "")
+    brands = ("KODEX", "TIGER", "ARIRANG", "KBSTAR", "ACE", "SOL", "HANARO", "PLUS", "KOSEF",
+              "TIMEFOLIO", "RISE", "WON", "BNK", "ETN", "ETF")
+    if any(n.startswith(b) for b in brands):
+        return True
+    if any(k in (name or "") for k in ("레버리지", "인버스", "스팩", "ETF", "ETN")):
+        return True
+    return bool(re.search(r"\d?우B?$", (name or "").strip()))
+
+top_cap = [x for x in uni_by_cap if not _skip_detail(x.get("name"))][:100]
+for x in top_cap:
+    if x["code"] not in repo_stocks:
+        fails.append("시총 상위 종목 %s(%s) 상세 JSON 없음" % (x["name"], x["code"]))
+
+# ---- 2) 추천 이력 · 사후 검증
+hp = REPO + "/data/history/picks_history.json"
+hist = {}
+if not os.path.exists(hp):
+    fails.append("picks_history.json 없음")
+else:
+    hist = json.load(open(hp, encoding="utf-8"))
+    days = hist.get("days") or {}
+    if not days:
+        fails.append("picks_history: days 비어 있음")
+    base = (live.get("tomorrow_picks") or {}).get("base_date")
+    if base and base not in days:
+        fails.append("picks_history: %s 기록 없음" % base)
+    else:
+        rec = days.get(base) or {}
+        codes = [x.get("code") for x in rec.get("items") or []]
+        tp_codes = [x["code"] for x in ((live.get("tomorrow_picks") or {}).get("items") or [])]
+        for c in tp_codes:
+            if c not in codes:
+                fails.append("picks_history: tomorrow pick %s 미기록" % c)
+        for x in rec.get("items") or []:
+            if not x.get("base_price"):
+                fails.append("picks_history: %s base_price 없음" % x.get("code"))
+            if x.get("code") not in repo_stocks:
+                fails.append("picks_history: %s 상세 JSON 없음(클릭 404)" % x.get("code"))
+
+tr = live.get("track_record") or {}
+if not tr.get("ok") or not tr.get("days_detail"):
+    fails.append("live.track_record 비어 있음")
+else:
+    if tr.get("note") and "이력 누적 시작" not in tr["note"] and tr.get("days", 0) <= 1:
+        fails.append("track_record.note: %r" % tr["note"])
+    for day in tr["days_detail"]:
+        for it in day.get("items") or []:
+            for k in ("code", "name", "kind", "base_price"):
+                if it.get(k) in (None, "", 0) and k != "base_price":
+                    fails.append("track_record %s: missing %s" % (it.get("code"), k))
+            if it.get("code") not in repo_stocks:
+                fails.append("track_record %s: 상세 JSON 없음" % it.get("code"))
+need("home", "추천 성적표", "사후 검증")
+need("picks", "추천 성적표")
+need("track", "추천 성적표", "기준가", "익일 종가", "익일 추천")
 
 # ---- 익일(내일) 투자 추천 종목 ----
 tp = live.get("tomorrow_picks") or {}
