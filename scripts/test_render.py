@@ -54,6 +54,7 @@ OUT.market = renderMarket(T_DATA);
 OUT.watchEmpty = renderWatch(T_DATA);
 S.watch = {"005930":"삼성전자"};
 OUT.watchOne = renderWatch(T_DATA);
+OUT.longterm = renderLongTerm(T_DATA);
 OUT.sheet = sheetHTML(T_STOCK);
 OUT.fallback = fallbackHTML("000660","SK하이닉스");
 OUT.built = builtLabel(T_DATA);
@@ -105,6 +106,42 @@ need("watchOne", "삼성전자")
 need("sheet", stock["name"], "신호 분해", "60일 주가", "수급 (최근 3거래일)", "관심종목")
 need("fallback", "SK하이닉스", "finance.naver.com/item/main.naver?code=000660", "네이버 증권에서")
 need("notice", "데이터 생성")
+
+# ---- 5) 장기 투자 핵심 종목 8종목 (별도 섹션 · 관심담기 · 상세 JSON)
+need("longterm", "장기 투자 핵심 종목", "장기투자 8종목 관심담기", "2027~2030", "분할",
+     "미국 병행 참고 종목", "전력", "정유", "AI코어")
+need("home", "장기 투자 핵심 종목", "장기투자 8종목 관심담기")
+need("watchEmpty", "장기 투자 핵심 종목", "장기투자 8종목 관심담기")
+lt = live.get("long_term_picks") or {}
+lt_items = lt.get("items") or []
+LT_WANT = ["267260", "298040", "010120", "034020", "010950", "078930", "000660", "005930"]
+if len(lt_items) != 8:
+    fails.append("long_term_picks: item count %d (need 8)" % len(lt_items))
+if lt.get("count") != len(lt_items):
+    fails.append("long_term_picks.count %r != items %d" % (lt.get("count"), len(lt_items)))
+lt_codes = [x.get("code") for x in lt_items]
+for c in LT_WANT:
+    if c not in lt_codes:
+        fails.append("long_term_picks: %s 누락" % c)
+for it in lt_items:
+    for k in ("code", "name", "price", "ratio", "score", "theme", "thesis", "entry_hint"):
+        if it.get(k) in (None, ""):
+            fails.append("long_term_picks %s: missing field %s" % (it.get("code"), k))
+    if it.get("code") not in (mf.get("stocks") or []):
+        fails.append("long_term_picks %s: manifest에 없음(클릭 상세 불가)" % it.get("code"))
+    if not os.path.exists(REPO + "/data/stocks/%s.json" % it.get("code")):
+        fails.append("long_term_picks %s: stocks json 없음" % it.get("code"))
+    if it.get("name") and it["name"] not in (out.get("longterm") or ""):
+        fails.append("long_term_picks %s: 섹션에 렌더되지 않음" % it.get("code"))
+if set(mf.get("long_term") or []) != set(lt_codes):
+    fails.append("manifest.long_term 불일치: %r" % (mf.get("long_term"),))
+groups = lt.get("groups") or []
+if [len(g.get("items") or []) for g in groups] != [4, 2, 2]:
+    fails.append("long_term_picks.groups 구성 이상: %r" % ([len(g.get("items") or []) for g in groups],))
+us_codes = [x.get("ticker") for x in (live.get("us_themes") or [])]
+for t in ("GEV", "ETN", "VRT", "VLO", "MSFT", "GOOGL"):
+    if t not in us_codes:
+        fails.append("us_themes: %s 누락" % t)
 
 # ---- 3) 두 점수 체계 라벨 구분 (익일 적합도 / 5축 기본)
 need("home", '>익일</span>', "익일 적합도", '>기본</span>')
@@ -213,7 +250,8 @@ for it in tp_items:
         fails.append("tomorrow_picks %s: not rendered in home" % it["code"])
 
 # 태그 균형 검사 (렌더 결과가 깨진 마크업이면 레이아웃이 무너짐)
-for sec in ("home", "picks", "supply", "reports", "market", "watchOne", "sheet", "fallback"):
+for sec in ("home", "picks", "supply", "reports", "market", "watchOne", "watchEmpty", "sheet",
+            "fallback", "longterm"):
     h = out.get(sec) or ""
     for tag in ("div", "article", "button"):
         o = len(re.findall(r"<%s[ >]" % tag, h))

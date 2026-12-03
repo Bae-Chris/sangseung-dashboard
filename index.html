@@ -421,6 +421,83 @@ section.tab.active{display:block;animation:fade .22s ease-out}
 .trk-foot{font-size:10px;color:var(--tx3);line-height:1.55;margin-top:9px}
 .trk-empty{font-size:11.5px;color:var(--tx3);padding:4px 0}
 
+/* ---------- 장기 투자 핵심 종목 ---------- */
+.lt{position:relative;overflow:hidden;border-radius:20px;padding:15px 14px 12px;margin-bottom:12px;
+  background:radial-gradient(130% 120% at 0% 0%,color-mix(in srgb,var(--violet) 16%,transparent),transparent 58%),
+    linear-gradient(165deg,var(--card-hi),var(--card));
+  border:1px solid color-mix(in srgb,var(--violet) 30%,var(--line-soft))}
+.lt-head{display:flex;align-items:flex-start;gap:10px;margin-bottom:11px}
+.lt-head .h-l{flex:1;min-width:0}
+.lt-head h2{font-size:17.5px;font-weight:800;letter-spacing:-.035em;margin-top:3px}
+.lt-head p{font-size:11px;color:var(--tx3);margin-top:4px;line-height:1.45}
+.lt-head p.tscorenote{color:var(--tx2);font-size:10.5px;margin-top:5px;
+  padding-left:7px;border-left:2px solid color-mix(in srgb,var(--violet) 55%,transparent)}
+.lt-badge{color:var(--violet);background:color-mix(in srgb,var(--violet) 13%,transparent);
+  border:1px solid color-mix(in srgb,var(--violet) 34%,transparent)}
+.w8btn{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  white-space:nowrap;font-size:11.5px;font-weight:800;padding:9px 11px;border-radius:11px;
+  color:#160B26;background:var(--violet);border:1px solid transparent;line-height:1.2}
+.w8btn.on{color:var(--violet);background:color-mix(in srgb,var(--violet) 15%,var(--card));
+  border-color:color-mix(in srgb,var(--violet) 40%,transparent)}
+.w8btn:active{transform:scale(.97)}
+.lt-groups{margin-top:2px}
+.lt-group{margin-top:13px}
+.lt-group:first-child{margin-top:0}
+.lt-glabel{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;margin:0 2px 7px}
+.lt-glabel b{font-size:12.5px;font-weight:750;letter-spacing:-.02em}
+.lt-glabel .n{font-size:10.5px;color:var(--tx3)}
+.lt-tag{font-size:10px;font-weight:800;padding:2px 8px;border-radius:999px;
+  color:var(--tc,var(--accent));background:color-mix(in srgb,var(--tc,var(--accent)) 13%,transparent);
+  border:1px solid color-mix(in srgb,var(--tc,var(--accent)) 32%,transparent)}
+.lt-grid{display:grid;gap:8px}
+@media (min-width:760px){.lt-grid{grid-template-columns:1fr 1fr}}
+@media (min-width:1180px){.lt-grid{grid-template-columns:repeat(4,1fr)}}
+.ltcard{position:relative;overflow:hidden;cursor:pointer;background:var(--card);
+  border:1px solid var(--line-soft);border-radius:14px;padding:11px 12px 10px}
+.ltcard:active{background:var(--card-hi)}
+.ltcard::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;
+  background:var(--tc,var(--accent));opacity:.85}
+.ltcard-top{display:flex;align-items:center;gap:8px}
+.ltid{flex:1;min-width:0}
+.ltid h3{font-size:14px;font-weight:750;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ltid p{font-size:10px;color:var(--tx3);font-family:var(--mono);margin-top:1px}
+.ltcard .ring{width:38px;height:38px}
+.ltcard .ring b{font-size:12.5px}
+.ltcard .ringcol{gap:1px}
+.ltcard .ringcol .rl{font-size:8px}
+.ltcard .star{width:24px;height:24px;font-size:13px;border-radius:7px}
+.ltprice{display:flex;align-items:baseline;gap:6px;margin-top:8px}
+.ltprice b{font-family:var(--mono);font-size:16px;font-weight:750;letter-spacing:-.04em}
+.ltprice span{font-family:var(--mono);font-size:11px}
+.ltprice .sp{margin-left:auto;display:flex;align-items:center}
+.ltthesis{font-size:11.5px;color:var(--tx2);line-height:1.5;margin-top:6px}
+.ltentry{display:flex;gap:6px;margin-top:7px;font-size:10.5px;line-height:1.45;
+  padding-top:7px;border-top:1px solid var(--line-soft)}
+.ltentry .tk{flex:0 0 auto;font-weight:800;color:var(--tc,var(--accent));
+  background:color-mix(in srgb,var(--tc,var(--accent)) 12%,transparent);border-radius:6px;padding:1px 6px}
+.ltentry .tv{color:var(--tx2);flex:1;min-width:0}
+.lt-us{margin-top:13px;padding-top:10px;border-top:1px solid var(--line-soft)}
+.lt-us .uh{font-size:10px;font-weight:800;color:var(--tx3);letter-spacing:.02em;margin-bottom:6px}
+.lt-us .uchips{display:flex;gap:5px;flex-wrap:wrap}
+.lt-us a{display:inline-flex;align-items:baseline;gap:5px;font-size:10.5px;padding:3px 8px;
+  border-radius:7px;background:var(--card);border:1px solid var(--line-soft);
+  color:var(--tx2);text-decoration:none;white-space:nowrap}
+.lt-us a b{color:var(--tx);font-weight:750}
+.lt-bar{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.lt-bar .l{flex:1;min-width:0}
+.lt-bar .l b{display:block;font-size:13px;font-weight:750;letter-spacing:-.02em}
+.lt-bar .l span{display:block;font-size:10.5px;color:var(--tx3);margin-top:2px;line-height:1.45}
+.lt-note{display:flex;gap:6px;align-items:baseline;font-size:10.5px;color:var(--tx2);
+  background:color-mix(in srgb,var(--violet) 9%,var(--card));border:1px solid color-mix(in srgb,var(--violet) 26%,transparent);
+  border-radius:10px;padding:7px 9px;margin-bottom:10px;line-height:1.5}
+.lt-note b{color:var(--violet);flex:0 0 auto;font-weight:800}
+@media (max-width:560px){
+  .lt-head{flex-wrap:wrap}
+  .lt-head .w8btn{width:100%}
+  .lt-bar{flex-wrap:wrap}
+  .lt-bar .w8btn{width:100%}
+}
+
 /* ---------- 정적 데이터 안내 ---------- */
 .nvlink{display:block;text-align:center;padding:12px;border-radius:12px;background:var(--card);
   border:1px solid var(--line);color:var(--accent);font-size:13px;font-weight:700;
@@ -833,6 +910,89 @@ function renderTrackRecord(d){
   return h;
 }
 
+/* ---------------- 장기 투자 핵심 종목 (2027~2030 매크로 병목) ---------------- */
+var LT_THEME_COLOR={power:"var(--violet)",refining:"var(--warn)",ai:"var(--accent)"};
+function ltColor(k){return LT_THEME_COLOR[k]||"var(--accent)";}
+function ltData(){return (S.data&&S.data.long_term_picks)||null;}
+function ltItems(){var lt=ltData();return (lt&&lt.items)||[];}
+function ltInfo(code){
+  var items=ltItems();
+  for(var i=0;i<items.length;i++){if(items[i].code===code)return items[i];}
+  return null;
+}
+function ltWatchedCount(){return ltItems().filter(function(p){return isWatched(p.code);}).length;}
+function ltWatchBtn(all,got){
+  var done=all>0&&got>=all;
+  return '<button class="w8btn'+(done?" on":"")+'" id="btnWatchAll" title="장기 투자 핵심 종목을 관심종목 탭에 한 번에 담습니다">'+
+    (done?"★ "+all+"종목 모두 담김":"☆ 장기투자 "+all+"종목 관심담기")+'</button>';
+}
+function longTermCard(p){
+  var on=isWatched(p.code);
+  var col=(p.ratio>0?C_UP:p.ratio<0?C_DOWN:"#888");
+  var cls=p.score>=65?"":(p.score>=50?" mid":" low");
+  return '<article class="ltcard" data-code="'+esc(p.code)+'" data-name="'+esc(p.name)+'" style="--tc:'+ltColor(p.theme_key)+'">'+
+    '<div class="ltcard-top"><div class="ltid"><h3>'+esc(p.name)+'</h3><p>'+esc(p.code)+'</p></div>'+
+      '<div class="ringcol"><div class="ring '+cls+'" style="--p:'+p.score+'" title="5축 기본 점수 '+p.score+'점 (중기 잣대)"><b>'+p.score+'</b></div><span class="rl basic">기본</span></div>'+
+      '<button class="star'+(on?" on":"")+'" data-code="'+esc(p.code)+'" data-name="'+esc(p.name)+'" aria-label="관심종목">'+(on?"★":"☆")+'</button></div>'+
+    '<div class="ltprice"><b>'+fmt(p.price)+'</b><span class="'+cl(p.ratio)+'">'+arrow(p.ratio)+' '+pct(p.ratio)+'</span>'+
+      '<span class="sp">'+sparkline(p.spark,col,54,20)+'</span></div>'+
+    '<p class="ltthesis">'+esc(p.thesis)+'</p>'+
+    '<div class="ltentry"><span class="tk">분할</span><span class="tv">'+esc(p.entry_hint)+'</span></div>'+
+    '</article>';
+}
+function renderLongTerm(d){
+  var lt=(d&&d.long_term_picks)||null;
+  if(!lt||!lt.items||!lt.items.length)return "";
+  var all=lt.items.length,got=ltWatchedCount();
+  var h='<section class="lt" aria-label="장기 투자 핵심 종목">';
+  h+='<div class="lt-head"><div class="h-l">'+
+     '<span class="tbadge lt-badge">'+esc(lt.horizon||"2027~2030")+' 매크로 병목</span>'+
+     '<h2>장기 투자 핵심 종목</h2>'+
+     '<p>'+esc(lt.basis||"")+'</p>'+
+     '<p class="tscorenote">'+esc(lt.note||"")+'</p></div>'+
+     ltWatchBtn(all,got)+'</div>';
+  h+='<div class="lt-groups">';
+  (lt.groups||[]).forEach(function(g){
+    if(!g.items||!g.items.length)return;
+    h+='<div class="lt-group"><div class="lt-glabel"><span class="lt-tag" style="--tc:'+ltColor(g.key)+'">'+esc(g.short||g.label)+'</span>'+
+       '<b>'+esc(g.label)+'</b><span class="n">'+esc(g.note||"")+'</span></div>'+
+       '<div class="lt-grid">'+g.items.map(longTermCard).join("")+'</div></div>';
+  });
+  h+='</div>';
+  var us=(d&&d.us_themes)||[];
+  if(us.length){
+    h+='<div class="lt-us"><div class="uh">미국 병행 참고 종목</div><div class="uchips">'+
+       us.map(function(u){return '<a href="'+esc(u.url||"#")+'" target="_blank" rel="noopener" title="'+esc(u.note||"")+'"><b>'+esc(u.ticker)+'</b> '+esc(u.name)+' · '+esc(u.theme)+'</a>';}).join("")+
+       '</div></div>';
+  }
+  h+='<p class="tfoot">'+esc(lt.foot||"")+'</p></section>';
+  return h;
+}
+function watchLtBar(){
+  var items=ltItems();
+  if(!items.length)return "";
+  var all=items.length,got=ltWatchedCount();
+  return '<div class="card lt-bar"><div class="l"><b>장기 투자 핵심 종목 '+all+'종목</b>'+
+    '<span>2027~2030 매크로 병목 후보를 한 번에 관심종목에 담아 관리할 수 있습니다.</span></div>'+
+    ltWatchBtn(all,got)+'</div>';
+}
+function watchLongTerm(){
+  var items=ltItems();
+  if(!items.length){toast("장기 종목 데이터를 불러오지 못했습니다");return;}
+  var all=items.length,got=ltWatchedCount();
+  if(got>=all){
+    if(S.tab!=="watch"){selectTab("watch");return;}
+    toast("이미 "+all+"종목 모두 관심종목에 있습니다");return;
+  }
+  var added=0;
+  items.forEach(function(p){
+    if(isWatched(p.code))return;
+    try{localStorage.setItem(LS_PREFIX+p.code,p.name||p.code);S.watch[p.code]=p.name||p.code;added++;}catch(e){}
+  });
+  toast(added?("장기투자 "+added+"종목을 관심종목에 담았습니다"):"이미 모두 관심종목에 있습니다");
+  render();
+}
+
 function renderHome(d){
   var picks=d.picks||[],sup=d.supply||[],reps=d.reports||[];
   var both=sup.filter(function(x){return x.supply&&x.supply.days>=2;}).length;
@@ -875,6 +1035,7 @@ function renderHome(d){
   }
 
   h+='</div>';
+  h+=renderLongTerm(d);
   h+=renderTrackRecord(d);
   h+=globalStrip(d.global||[]);
   return h;
@@ -1027,6 +1188,7 @@ function renderMarket(d){
 function renderWatch(d){
   var codes=Object.keys(S.watch);
   var h=noticeSmall();
+  h+=watchLtBar();
   if(!codes.length){
     h+='<div class="card"><div class="empty"><div class="ic">☆</div><p>아직 담은 종목이 없습니다.<br>종목 카드를 누르거나 검색에서 ☆를 눌러 담으세요.</p>'+
       '<div style="margin-top:14px"><button class="btn pri" id="goPicks" style="max-width:220px;margin:0 auto">추천 종목 보기</button></div></div></div>';
@@ -1064,6 +1226,11 @@ function bind(root){
   });
   var gp=$("#goPicks",root);
   if(gp)gp.addEventListener("click",function(){selectTab("picks");});
+  $$(".star[data-code]",root).forEach(function(b){
+    b.addEventListener("click",function(ev){ev.stopPropagation();toggleWatch(b.dataset.code,b.dataset.name);});
+  });
+  var w8=$("#btnWatchAll",root);
+  if(w8)w8.addEventListener("click",function(){watchLongTerm();});
   if(S.tab==="watch")loadWatchQuotes();
 }
 
@@ -1134,6 +1301,9 @@ function sheetHTML(d){
   h+='<p class="why" style="font-size:12.5px;color:var(--tx2)">'+esc(d.why)+'</p>';
   h+='<div class="chips" style="margin-bottom:10px">'+(d.tags||[]).map(function(t){return '<span class="chip a">'+esc(t)+'</span>';}).join("")+'</div>';
   if(d.risks&&d.risks.length)h+='<div class="riskline" style="margin-bottom:12px">'+d.risks.map(function(r){return '<span>⚠ '+esc(r)+'</span>';}).join("")+'</div>';
+
+  var lti=ltInfo(d.code);
+  if(lti)h+='<div class="lt-note" style="margin-bottom:12px"><b>장기 논거</b><span>'+esc(lti.thesis)+' · 분할 '+esc(lti.entry_hint)+'</span></div>';
 
   h+='<div style="background:var(--card);border:1px solid var(--line-soft);border-radius:12px;padding:10px 8px 4px;margin-bottom:12px">'+
      '<div style="display:flex;justify-content:space-between;align-items:baseline;padding:0 4px 4px"><span class="eyebrow">60일 주가</span><span class="dim2" style="font-size:10px">'+(d.candles&&d.candles.length?d.candles[d.candles.length-1].d+" ~ "+d.candles[0].d:"")+'</span></div>'+

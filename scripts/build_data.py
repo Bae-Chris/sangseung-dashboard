@@ -39,6 +39,69 @@ UA_DESKTOP = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.3
 YAHOO_HOSTS = ("https://query2.finance.yahoo.com", "https://query1.finance.yahoo.com")
 KST = dt.timezone(dt.timedelta(hours=9))
 
+# ---- 장기 투자 핵심 종목 (2027~2030 매크로 병목) --------------------------
+# 대표님 지정 8종목. live.json 의 long_term_picks 로 내려가고,
+# 전 종목이 data/stocks/{code}.json · manifest.json 에 반드시 포함됩니다.
+LONG_TERM_HORIZON = "2027~2030"
+LONG_TERM = [
+    # 1) 전력·송전·발전 — 데이터센터 전력 병목 수혜
+    {"code": "267260", "name": "HD현대일렉트릭", "group": "power", "group_label": "전력·송전·발전",
+     "thesis": "북미 초고압 변압기·전력망 증설 최선호",
+     "entry_hint": "단기 급등 시 눌림 분할 (3회)"},
+    {"code": "298040", "name": "효성중공업", "group": "power", "group_label": "전력·송전·발전",
+     "thesis": "초고압 변압기·차단기 수주 잔고 및 북미·유럽 증설 수혜",
+     "entry_hint": "3분할 — 현재 1/3 · 20일선 눌림 1/3 · 수주 공시 확인 1/3"},
+    {"code": "010120", "name": "LS ELECTRIC", "group": "power", "group_label": "전력·송전·발전",
+     "thesis": "데이터센터 배전반·전력인프라 턴키 수혜",
+     "entry_hint": "3분할 — 조정 시 1/3씩 · 실적 확인 후 마지막 1/3"},
+    {"code": "034020", "name": "두산에너빌리티", "group": "power", "group_label": "전력·송전·발전",
+     "thesis": "가스터빈·SMR/원전 무탄소 기저전원 수혜",
+     "entry_hint": "4분할 — 수주 헤드라인 변동성 활용 · 급등분 추격 금지"},
+    # 2) 정제마진·인플레 헤지 — 경유·2차 정제설비 병목
+    {"code": "010950", "name": "S-Oil", "group": "refining", "group_label": "정제마진·인플레 헤지",
+     "thesis": "고도화율 기반 경유·항공유 정제마진 강세 최대 레버리지",
+     "entry_hint": "정제마진 저점 분할 — 3분할 · 유가 급락 구간 비중 확대"},
+    {"code": "078930", "name": "GS", "group": "refining", "group_label": "정제마진·인플레 헤지",
+     "thesis": "GS칼텍스 정제마진 + 발전 자회사 에너지 밸류체인",
+     "entry_hint": "2~3분할 — 배당락·조정 구간 분할 · NAV 할인 축소 확인"},
+    # 3) AI 코어·현금창출력 1등 — 설비투자 최전선
+    {"code": "000660", "name": "SK하이닉스", "group": "ai", "group_label": "AI 코어·현금창출력 1등",
+     "thesis": "HBM·서버용 고부가 메모리 독보적 지위",
+     "entry_hint": "3분할 — 조정 시 1/3씩 · HBM 계약·실적 발표 전후"},
+    {"code": "005930", "name": "삼성전자", "group": "ai", "group_label": "AI 코어·현금창출력 1등",
+     "thesis": "AI 서버·메모리 대형주 및 현금창출력 기반 방어·반등 축",
+     "entry_hint": "2분할 — 방어 축으로 비중 확보 · 지수 조정 시 추가"},
+]
+LONG_TERM_GROUPS = [
+    {"key": "power", "label": "전력·송전·발전", "short": "전력",
+     "note": "데이터센터 전력 병목 수혜"},
+    {"key": "refining", "label": "정제마진·인플레 헤지", "short": "정유",
+     "note": "경유·2차 정제설비 병목"},
+    {"key": "ai", "label": "AI 코어·현금창출력 1등", "short": "AI코어",
+     "note": "설비투자 최전선"},
+]
+# 미국 병행 참고 종목(메타 정보만). 국내 8종목 논거의 교차 확인용입니다.
+US_THEMES = [
+    {"ticker": "GEV", "name": "GE Vernova", "theme": "전력",
+     "note": "가스터빈·그리드 장비 — HD현대일렉트릭·효성중공업 병행",
+     "url": "https://finance.yahoo.com/quote/GEV"},
+    {"ticker": "ETN", "name": "Eaton", "theme": "전력",
+     "note": "데이터센터 배전·전력관리 — LS ELECTRIC 병행",
+     "url": "https://finance.yahoo.com/quote/ETN"},
+    {"ticker": "VRT", "name": "Vertiv", "theme": "전력",
+     "note": "데이터센터 전원·냉각 — 배전 턴키 수혜 교차 확인",
+     "url": "https://finance.yahoo.com/quote/VRT"},
+    {"ticker": "VLO", "name": "Valero Energy", "theme": "정유",
+     "note": "미국 정제마진 벤치마크 — S-Oil·GS 병행",
+     "url": "https://finance.yahoo.com/quote/VLO"},
+    {"ticker": "MSFT", "name": "Microsoft", "theme": "AI코어",
+     "note": "AI 캐펙스 사이클 — SK하이닉스 HBM 수요 선행",
+     "url": "https://finance.yahoo.com/quote/MSFT"},
+    {"ticker": "GOOGL", "name": "Alphabet", "theme": "AI코어",
+     "note": "AI 인프라 투자 — 메모리·서버 수요 교차 확인",
+     "url": "https://finance.yahoo.com/quote/GOOGL"},
+]
+
 MAX_DETAIL = 270         # data/stocks/*.json 으로 사전 생성할 상세 종목 수(최소 250 보장)
 DETAIL_WORKERS = 28      # 심층 수집 병렬도 (429 방어를 위해 24~32 유지)
 HIST_KEEP_DAYS = 60      # picks_history.json 에 보관할 최대 거래일 수
@@ -1517,9 +1580,32 @@ def build_snapshot(out_dir=None):
                            "ratio": b["ratio"], "volume": 0, "value": 0, "cap": 0,
                            "traded_at": b.get("traded_at") or ""}
 
+    # 장기 투자 핵심 8종목: 시총 상위 목록에 없더라도 시세를 확보해야 상세·5축 점수가 나옴
+    lt_noquote = [lt["code"] for lt in LONG_TERM if lt["code"] not in uniq]
+    if lt_noquote:
+        rl0 = run_batch(ex, [("b_%s" % c, fetch_basic, (c,)) for c in lt_noquote], time.time() + 25)
+        for c in lt_noquote:
+            b = rl0.get("b_%s" % c)
+            if b and b.get("price"):
+                uniq[c] = {"code": c, "name": b.get("name") or c, "market": "", "price": b["price"],
+                           "ratio": b["ratio"], "volume": 0, "value": 0, "cap": 0,
+                           "traded_at": b.get("traded_at") or ""}
+            else:
+                log("      경고: 장기 종목 %s 시세 확보 실패" % c)
+
     # 후보 선정
     cands = pick_candidates(list(uniq.values()))
     have = {c["code"] for c in cands}
+    # 장기 투자 8종목은 심층(수급·차트) 수집 대상에 반드시 포함
+    for lt in LONG_TERM:
+        c = lt["code"]
+        if c in have:
+            continue
+        s = uniq.get(c)
+        if not s or not (s.get("price") or 0):
+            continue
+        cands.append(s)
+        have.add(c)
     for c in list(rep_by_code.keys()):
         if c in have:
             continue
@@ -1683,6 +1769,9 @@ def build_snapshot(out_dir=None):
         if c and c not in detail_codes:
             detail_codes.append(c)
 
+    # 장기 투자 8종목: 클릭 시 상세 시트가 반드시 열리도록 상세 JSON 최우선 확보
+    for lt in LONG_TERM:
+        add_detail(lt["code"])
     for lst in (picks, tomorrow["items"], supply_list):
         for x in lst:
             add_detail(x["code"])
@@ -1718,6 +1807,18 @@ def build_snapshot(out_dir=None):
         if missed:
             RUN_STATS["deep_fail"] += len(missed)
             log("      심층 미수집 %d종목(시세만으로 상세 생성): %s" % (len(missed), ",".join(missed[:8])))
+
+    # 장기 종목은 60일 차트까지 확보 실패하면 한 번 더 시도 (카드 스파크·상세 시트 품질)
+    lt_nocandle = [lt["code"] for lt in LONG_TERM
+                   if lt["code"] in detail_codes
+                   and not ((deep_by_code.get(lt["code"]) or (None, None))[1])]
+    if lt_nocandle:
+        rl2 = run_batch(ex, [("deep_%s" % c, fetch_stock_deep, (c,)) for c in lt_nocandle],
+                        time.time() + 40)
+        for c in lt_nocandle:
+            v = rl2.get("deep_%s" % c)
+            if v and v[1]:
+                deep_by_code[c] = v
 
     r5 = run_batch(ex, [("disc_%s" % c, fetch_disclosure, (c,)) for c in detail_codes],
                    time.time() + 60)
@@ -1781,6 +1882,45 @@ def build_snapshot(out_dir=None):
         for i, z in enumerate(tomorrow["items"]):
             z["rank"] = i + 1
 
+    # ---- 장기 투자 핵심 종목 (2027~2030 매크로 병목)
+    #      카드와 상세 시트가 같은 숫자를 보도록 stocks[code] 의 시세·점수를 그대로 사용합니다.
+    lt_items = []
+    for lt in LONG_TERM:
+        st = stocks.get(lt["code"])
+        if not st:
+            log("      경고: 장기 종목 %s(%s) 상세 미생성 → 섹션에서 제외" % (lt["name"], lt["code"]))
+            continue
+        rep = st.get("report") or {}
+        lt_items.append({
+            "code": lt["code"], "name": st.get("name") or lt["name"],
+            "market": st.get("market") or "",
+            "theme": lt["group_label"], "theme_key": lt["group"],
+            "thesis": lt["thesis"], "entry_hint": lt["entry_hint"],
+            "price": st.get("price"), "ratio": st.get("ratio"),
+            "score": st.get("score"), "band": st.get("band"),
+            "parts": st.get("parts"), "spark": st.get("spark") or [],
+            "supply_days": (st.get("supply") or {}).get("days") or 0,
+            "goal": rep.get("goal"), "upside": rep.get("upside"),
+        })
+    lt_groups = []
+    for g in LONG_TERM_GROUPS:
+        lt_groups.append({"key": g["key"], "label": g["label"], "short": g["short"],
+                          "note": g["note"],
+                          "items": [z for z in lt_items if z["theme_key"] == g["key"]]})
+    lt_have = {z["code"] for z in lt_items}
+    snap["long_term_picks"] = {
+        "ok": len(lt_items) == len(LONG_TERM),
+        "count": len(lt_items), "horizon": LONG_TERM_HORIZON, "as_of": data_time,
+        "basis": "%s 매크로 병목(전력·정제·AI 설비투자) — 장기 보유 후보 %d종목"
+                 % (LONG_TERM_HORIZON, len(LONG_TERM)),
+        "note": "점수는 매수추천 탭과 같은 5축 기본 점수(중기 잣대)입니다. 당일 급등 종목은 추격 감점이 반영돼 낮게 나오는 것이 정상이라, 장기 논거와는 다른 잣대로 보세요. 분할 전략은 참고용 제안입니다.",
+        "foot": "장기 후보는 지정 8종목입니다. 오늘 등락률은 기준 시각 값이라 장기 논거와 단기 주가는 다를 수 있습니다.",
+        "groups": lt_groups, "items": lt_items,
+        "missing": [lt["code"] for lt in LONG_TERM if lt["code"] not in lt_have],
+    }
+    snap["us_themes"] = US_THEMES
+    snap["stats"]["long_term"] = len(lt_items)
+
     # 검색 인덱스(경량)
     uni_items = []
     seen = set()
@@ -1838,14 +1978,17 @@ def build_snapshot(out_dir=None):
                 "mode": "GitHub Pages · 정적 JSON",
                 "stocks": sorted(stocks.keys()),
                 "stocks_count": len(stocks),
+                "long_term": [z["code"] for z in lt_items],
+                "long_term_count": len(lt_items),
                 "universe_count": len(uni_items),
                 "history_file": "%s/%s" % (HIST_SUBDIR, HIST_NAME),
                 "history_days": track["days"],
                 "detail_target": MAX_DETAIL,
                 "schedule": "평일 08:30·08:50 / 09:00~15:30 매 30분 / 16:00·18:00 (KST)"}
 
-    log("[5/7] 산출물 스코어 %d종목 · 추천 %d · 수급 %d · 리포트 %d · 상세 %d · 이력 %d거래일"
-        % (len(scored), len(picks), len(supply_list), len(reps_out), len(stocks), track["days"]))
+    log("[5/7] 산출물 스코어 %d종목 · 추천 %d · 수급 %d · 리포트 %d · 상세 %d · 이력 %d거래일 · 장기 %d"
+        % (len(scored), len(picks), len(supply_list), len(reps_out), len(stocks), track["days"],
+           len(lt_items)))
     return snap, universe_doc, stocks, manifest, hist, (time.time() - t0)
 
 
@@ -1901,6 +2044,9 @@ def main():
     if len(stocks) < 250:
         print("DETAIL COVERAGE SHORT: %d (<250)" % len(stocks), file=sys.stderr)
         return 1
+    lt_n = len(manifest.get("long_term") or [])
+    if lt_n < len(LONG_TERM):
+        print("LONG TERM SHORT: %d/%d — 상세 미생성 종목 있음" % (lt_n, len(LONG_TERM)), file=sys.stderr)
 
     def size(p):
         return os.path.getsize(p) / 1024.0
@@ -1914,6 +2060,9 @@ def main():
     log("      history/%s  %6.1f KB (%d거래일)" % (
         HIST_NAME, size(history_path(out)), snap.get("track_record", {}).get("days", 0)))
     log("      추천 성적표: %s" % (snap.get("track_record", {}).get("note") or "—"))
+    log("      장기 투자 %d/%d종목 · 관심담기 대상 %s"
+        % (snap["long_term_picks"]["count"], len(LONG_TERM),
+           ",".join(z["code"] for z in snap["long_term_picks"]["items"])))
     log("      429 응답 %d회 · 심층 실패 %d종목" % (RUN_STATS["http429"], RUN_STATS["deep_fail"]))
     log("      기준시각 %s · 세션 %s" % (snap["data_time"], snap["session"]["label"]))
     return 0
