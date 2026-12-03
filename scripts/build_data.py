@@ -1,0 +1,1196 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+상승 데쉬보드 — 정적 데이터 빌더
+=================================
+GitHub Pages(정적 호스팅)용 JSON을 생성합니다. Flask 백엔드 없이 동작하도록
+원본 미니앱(app.py)의 수집·5축 사전적 스코어링 로직을 그대로 옮겨 담았습니다.
+
+산출물 (repo/data/)
+  live.json          전체 스냅샷(지수·수급·글로벌 선행지표·매수추천·수급선행·리포트·업종·선행온도)
+  universe.json      검색용 경량 종목 인덱스(코스피·코스닥 시총 상위 + 추천/수급/리포트 종목)
+  stocks/{code}.json 종목 상세(60일 차트·5축 분해·밸류·수급·MA·리포트·공시)
+  manifest.json      빌드 메타(생성 시각, 상세 JSON이 존재하는 종목 코드 목록)
+
+원천: 네이버 금융 모바일 JSON API(m.stock.naver.com), Yahoo Finance chart API
+개인정보·계좌·API 키: 없음 (공개 시장 데이터만 사용)
+
+사용:  python3 scripts/build_data.py [--out data] [--quiet]
+종료 코드: 0 정상, 1 수집 실패(기존 데이터 유지 권장)
+"""
+import argparse
+import datetime as dt
+import json
+import os
+import re
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed, TimeoutError as FutTimeout
+
+import requests
+
+# ---------------------------------------------------------------- infra
+BASE = "https://m.stock.naver.com"
+UA = ("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 "
+      "(KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1")
+HDRS = {"User-Agent": UA, "Referer": BASE + "/", "Accept": "application/json, text/plain, */*"}
+UA_DESKTOP = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+              "(KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36")
+YAHOO_HOSTS = ("https://query2.finance.yahoo.com", "https://query1.finance.yahoo.com")
+KST = dt.timezone(dt.timedelta(hours=9))
+
+MAX_DETAIL = 72          # data/stocks/*.json 으로 사전 생성할 상세 종목 수
+UNIVERSE_PAGES = {"KOSPI": 10, "KOSDAQ": 12}
+
+QUIET = False
+
+
+def log(msg):
+    if not QUIET:
+        print(msg, flush=True)
+
+
+def now_kst():
+    return dt.datetime.now(KST)
+
+
+# ---------------------------------------------------------------- parsing helpers
+def num(v, default=0.0):
+    if v is None:
+        return default
+    if isinstance(v, (int, float)):
+        return float(v)
+    s = str(v).replace(",", "").replace("+", "").strip()
+    m = re.search(r"-?\d+(?:\.\d+)?", s)
+    return float(m.group()) if m else default
+
+
+def pct(v, default=0.0):
+    return num(v, default)
+
+
+def mean(xs):
+    xs = [x for x in xs if x is not None]
+    return sum(xs) / len(xs) if xs else None
+
+
+def clamp(x, lo, hi):
+    return max(lo, min(hi, x))
+
+
+SESSION = requests.Session()
+SESSION.headers.update(HDRS)
+
+
+def getj(path, timeout=6.0, tries=2):
+    for i in range(tries):
+        try:
+            r = SESSION.get(BASE + path, timeout=timeout)
+            if r.status_code == 200 and r.content:
+                return r.json()
+        except Exception:
+            pass
+        time.sleep(0.25 * (i + 1))
+    return None
+
+
+def getj_url(url, timeout=8.0, headers=None):
+    try:
+        r = requests.get(url, headers=headers or {"User-Agent": UA_DESKTOP,
+                                                  "Accept": "application/json"}, timeout=timeout)
+        if r.status_code == 200 and r.content:
+            return r.json()
+    except Exception:
+        pass
+    return None
+
+
+def run_batch(ex, tasks, deadline):
+    """tasks: list of (key, fn, args). Returns {key: result} for those finished by deadline."""
+    futs = {}
+    for key, fn, args in tasks:
+        try:
+            futs[ex.submit(fn, *args)] = key
+        except Exception:
+            pass
+    out = {}
+    remain = max(0.4, deadline - time.time())
+    try:
+        for f in as_completed(futs, timeout=remain):
+            try:
+                out[futs[f]] = f.result()
+            except Exception:
+                out[futs[f]] = None
+    except FutTimeout:
+        pass
+    return out
+
+
+# ---------------------------------------------------------------- upstream fetchers
+def fetch_index(code):
+    d = getj("/api/index/%s/basic" % code)
+    if not d:
+        return None
+    return {
+        "code": code,
+        "name": d.get("stockName") or code,
+        "value": num(d.get("closePrice")),
+        "change": num(d.get("compareToPreviousClosePrice")),
+        "ratio": pct(d.get("fluctuationsRatio")),
+        "state": d.get("marketStatus") or "",
+        "traded_at": d.get("localTradedAt") or "",
+    }
+
+
+def fetch_investor(market):
+    d = getj("/api/index/%s/trend" % market)
+    if not d:
+        return None
+    return {
+        "market": market,
+        "bizdate": d.get("bizdate"),
+        "foreign": num(d.get("foreignValue")),
+        "organ": num(d.get("institutionalValue")),
+        "personal": num(d.get("personalValue")),
+    }
+
+
+GLOBAL_DEF = [
+    ("^GSPC", "S&P500", "지수", 1),
+    ("^IXIC", "나스닥", "지수", 1),
+    ("^SOX", "필라델피아 반도체", "지수", 1),
+    ("^DJI", "다우", "지수", 0),
+    ("ES=F", "S&P500 선물", "선물", 1),
+    ("NQ=F", "나스닥 선물", "선물", 1),
+    ("^VIX", "VIX 변동성", "변동성", 1),
+    ("^TNX", "미 10년물 금리", "금리", 1),
+    ("DX-Y.NYB", "달러인덱스", "환율", 0),
+    ("KRW=X", "원/달러", "환율", 1),
+    ("CL=F", "WTI 유가", "원자재", 0),
+    ("^KS200", "코스피200", "지수", 0),
+]
+
+
+# Yahoo가 차단(429)·지연될 때 쓰는 네이버 보조 경로 (지수·환율·원자재 일부)
+NAVER_GLOBAL = {
+    "^GSPC": ("index", ".INX"),
+    "^IXIC": ("index", ".IXIC"),
+    "^DJI": ("index", ".DJI"),
+    "^SOX": ("index", ".SOX"),
+    "^VIX": ("index", ".VIX"),
+    "^KS200": ("index", "KPI200"),
+    "KRW=X": ("fx", "FX_USDKRW"),
+    "CL=F": ("energy", "CLcv1"),
+}
+GLOBAL_STATS = {"yahoo": 0, "naver": 0, "fail": 0}
+
+
+def fetch_global_naver(sym):
+    spec = NAVER_GLOBAL.get(sym)
+    if not spec:
+        return None
+    kind, code = spec
+    if kind == "index":
+        d = getj_url("https://api.stock.naver.com/index/%s/basic" % code, timeout=6)
+        if not isinstance(d, dict) or not d.get("closePrice"):
+            d = getj("/api/index/%s/basic" % code, timeout=6)
+    elif kind == "energy":
+        d = getj_url("https://api.stock.naver.com/marketindex/energy/%s" % code, timeout=6)
+    else:
+        d = getj_url("https://api.stock.naver.com/marketindex/exchange/%s" % code, timeout=6)
+        d = (d or {}).get("exchangeInfo") or None
+    if not isinstance(d, dict) or not d.get("closePrice"):
+        return None
+    price = num(d.get("closePrice"))
+    ratio = num(d.get("fluctuationsRatio"))
+    if not price:
+        return None
+    prev = price / (1 + ratio / 100.0) if ratio else None
+    return {"price": price, "prev": prev, "ratio": ratio}
+
+
+def fetch_global_one(item):
+    sym, name, kind, lead = item
+    q = requests.utils.quote(sym, safe="")
+    d = None
+    for host in YAHOO_HOSTS:
+        for attempt in range(2):
+            d = getj_url("%s/v8/finance/chart/%s?range=5d&interval=1d" % (host, q))
+            if d:
+                break
+            time.sleep(0.3 * (attempt + 1))
+        if d:
+            break
+    price = prev = None
+    ratio = None
+    tnx = None
+    if d:
+        try:
+            meta = d["chart"]["result"][0]["meta"]
+        except Exception:
+            meta = None
+        if meta:
+            price = meta.get("regularMarketPrice")
+            prev = meta.get("chartPreviousClose") or meta.get("previousClose")
+    if price is not None:
+        ratio = ((price / prev - 1) * 100) if prev else 0.0
+        tnx = (price - prev) * 100 if sym == "^TNX" and prev else None
+        GLOBAL_STATS["yahoo"] += 1
+    else:
+        alt = fetch_global_naver(sym)
+        if not alt:
+            GLOBAL_STATS["fail"] += 1
+            return None
+        price, prev, ratio = alt["price"], alt["prev"], alt["ratio"]
+        GLOBAL_STATS["naver"] += 1
+    return {"sym": sym, "name": name, "kind": kind, "lead": bool(lead),
+            "price": round(price, 4), "prev": round(prev, 4) if prev else None,
+            "ratio": round(ratio, 2), "bp": round(tnx, 1) if tnx is not None else None}
+
+
+def fetch_industries():
+    d = getj("/api/stocks/industry?page=1&pageSize=100")
+    if not d:
+        return []
+    out = []
+    for g in d.get("groups") or []:
+        out.append({"no": g.get("no"), "name": g.get("name"), "ratio": pct(g.get("changeRate")),
+                    "up": g.get("riseCount") or 0, "down": g.get("fallCount") or 0,
+                    "flat": g.get("steadyCount") or 0, "total": g.get("totalCount") or 0})
+    out.sort(key=lambda x: -x["ratio"])
+    for i, g in enumerate(out):
+        g["rank"] = i + 1
+    return out
+
+
+def fetch_ind_members(no):
+    d = getj("/api/stocks/industry/%s?page=1&pageSize=100" % no)
+    if not d:
+        return []
+    return [{"code": s.get("itemCode"), "name": s.get("stockName"),
+             "price": num(s.get("closePrice")), "ratio": pct(s.get("fluctuationsRatio")),
+             "value": num(s.get("accumulatedTradingValue"))}
+            for s in (d.get("stocks") or [])]
+
+
+def fetch_market_page(market, page):
+    d = getj("/api/stocks/marketValue/%s?page=%d&pageSize=100" % (market, page))
+    if not d:
+        return []
+    out = []
+    for s in d.get("stocks") or []:
+        vol = num(s.get("accumulatedTradingVolume"))
+        px = num(s.get("closePrice"))
+        out.append({
+            "code": s.get("itemCode"), "name": s.get("stockName"),
+            "market": "KOSPI" if market == "KOSPI" else "KOSDAQ",
+            "price": px, "ratio": pct(s.get("fluctuationsRatio")),
+            "volume": vol, "value": px * vol,           # 원
+            "cap": num(s.get("marketValue")) * 1e8,     # marketValue 단위: 억원
+            "traded_at": s.get("localTradedAt") or "",
+        })
+    return out
+
+
+def fetch_research_list(size=50):
+    d = getj("/api/research/company?page=1&pageSize=%d" % size)
+    if not d or not isinstance(d, list):
+        return []
+    out = []
+    for r in d:
+        out.append({"code": r.get("itemCode"), "name": r.get("itemName"),
+                    "rid": r.get("researchId"), "title": r.get("title"),
+                    "broker": r.get("brokerName"), "date": r.get("writeDate"),
+                    "read": num(r.get("readCount"))})
+    return out
+
+
+def fetch_research_detail(rid):
+    d = getj("/api/research/company/%s" % rid)
+    if not d:
+        return None
+    c = d.get("researchContent") or {}
+    return {"rid": c.get("researchId"), "code": c.get("itemCode"), "name": c.get("itemName"),
+            "title": c.get("title"), "broker": c.get("brokerName"), "date": c.get("writeDate"),
+            "goal": num(c.get("goalPrice")), "opinion": c.get("opinion") or "",
+            "price_at": num(c.get("priceAtWriteDate"))}
+
+
+def fetch_stock_deep(code):
+    integ = getj("/api/stock/%s/integration" % code)
+    candles = getj("/api/stock/%s/price?pageSize=60" % code)
+    return integ, candles
+
+
+def fetch_disclosure(code):
+    return getj("/api/stock/%s/disclosure" % code) or []
+
+
+def fetch_basic(code):
+    d = getj("/api/stock/%s/basic" % code)
+    if not d:
+        return None
+    return {"code": code, "name": d.get("stockName"), "price": num(d.get("closePrice")),
+            "ratio": pct(d.get("fluctuationsRatio")), "state": d.get("marketStatus"),
+            "traded_at": d.get("localTradedAt")}
+
+
+# ---------------------------------------------------------------- universe helpers
+FUND_BRANDS = ("KODEX", "TIGER", "ARIRANG", "KBSTAR", "ACE", "SOL", "HANARO", "PLUS", "KOSEF",
+               "TIMEFOLIO", "RISE", "WON", "BNK", "히어로즈", "마이다스", "파워", "ETN", "ETF")
+
+
+def is_fund(name):
+    n = (name or "").upper().replace(" ", "")
+    if any(n.startswith(b) for b in FUND_BRANDS):
+        return True
+    if "레버리지" in name or "인버스" in name or "스팩" in name or "ETF" in n or "ETN" in n:
+        return True
+    return False
+
+
+def is_preferred(name):
+    return bool(re.search(r"\d?우B?$", (name or "").strip())) or "우(전환)" in (name or "")
+
+
+# ---------------------------------------------------------------- scoring
+def parse_integ(integ):
+    """integration payload -> flat dict of numbers"""
+    if not isinstance(integ, dict):
+        return {}
+    info = {}
+    for it in integ.get("totalInfos") or []:
+        info[it.get("code")] = it.get("value")
+    return {
+        "per": num(info.get("per")), "pbr": num(info.get("pbr")),
+        "div": num(info.get("dividendYieldRatio")), "eps": num(info.get("eps")),
+        "bps": num(info.get("bps")), "cnsPer": num(info.get("cnsPer")),
+        "cnsEps": num(info.get("cnsEps")), "high52": num(info.get("highPriceOf52Weeks")),
+        "low52": num(info.get("lowPriceOf52Weeks")), "foreignRate": num(info.get("foreignRate")),
+        "trend": integ.get("dealTrendInfos") or [],
+    }
+
+
+def closes_of(candles):
+    if not isinstance(candles, list):
+        return []
+    out = []
+    for c in candles:
+        p = num(c.get("closePrice"))
+        if p:
+            out.append(p)
+    return out
+
+
+def vols_of(candles):
+    if not isinstance(candles, list):
+        return []
+    return [num(c.get("accumulatedTradingVolume")) for c in candles]
+
+
+def supply_block(trend):
+    """returns (score, info, tags, risks)"""
+    tags, risks = [], []
+    if not trend:
+        return 7, {"f3": 0, "o3": 0, "f5": 0, "o5": 0, "days": 0, "strength": 0}, tags, risks
+    tr = sorted(trend, key=lambda x: str(x.get("bizdate") or ""), reverse=True)[:5]
+    f = [num(x.get("foreignerPureBuyQuant")) for x in tr]
+    o = [num(x.get("organPureBuyQuant")) for x in tr]
+    v = [num(x.get("accumulatedTradingVolume")) for x in tr]
+    f3, o3 = sum(f[:3]), sum(o[:3])
+    v3avg = mean(v[:3]) or 0
+    strength = (f3 + o3) / (v3avg * 3) if v3avg else 0
+    pts = 0
+    if f3 > 0:
+        pts += 5
+    if o3 > 0:
+        pts += 4
+    if f3 > 0 and o3 > 0:
+        pts += 3
+    if strength >= 0.10:
+        pts += 8
+    elif strength >= 0.05:
+        pts += 6
+    elif strength >= 0.02:
+        pts += 4
+    elif strength >= 0.005:
+        pts += 2
+    streak = 0
+    for i in range(len(f)):
+        if f[i] > 0 and o[i] > 0:
+            streak += 1
+        else:
+            break
+    if streak >= 3:
+        pts += 5
+    elif streak >= 2:
+        pts += 3
+    elif streak >= 1:
+        pts += 1
+    if streak >= 2:
+        tags.append("외인·기관 동반매집 %d일" % streak)
+    elif f3 > 0 and f[0] > 0:
+        tags.append("외국인 순매수 유입")
+    if strength >= 0.08:
+        tags.append("순매수 강도 %.0f%%" % (strength * 100))
+    if o3 < 0 and (o3 / (v3avg * 3) if v3avg else 0) < -0.03:
+        risks.append("기관 3일 순매도")
+    if f3 < 0 and (f3 / (v3avg * 3) if v3avg else 0) < -0.03:
+        risks.append("외국인 3일 순매도")
+    return min(25, pts), {"f3": f3, "o3": o3, "f5": sum(f), "o5": sum(o),
+                          "days": streak, "strength": round(strength, 4)}, tags, risks
+
+
+def report_block(rep, price, today):
+    tags, risks = [], []
+    if not rep or not rep.get("goal") or not price:
+        return 0, None, tags, risks
+    upside = rep["goal"] / price - 1
+    base = clamp(upside / 0.30 * 14, 0, 14)
+    days = 99
+    try:
+        days = (today - dt.date.fromisoformat(rep["date"])).days
+    except Exception:
+        pass
+    rec_b = 4 if days <= 3 else 3 if days <= 7 else 1 if days <= 14 else 0
+    op = 2 if ("buy" in (rep.get("opinion") or "").lower() or "매수" in (rep.get("opinion") or "")
+               or "strong" in (rep.get("opinion") or "").lower()) else 0
+    if upside >= 0.10:
+        tags.append("목표가 +%.0f%% 여력" % (upside * 100))
+    if days <= 3:
+        tags.append("%s 신규 리포트" % rep.get("broker", ""))
+    if upside < 0.05:
+        risks.append("목표가 여력 %.0f%%로 제한" % (upside * 100))
+    if days > 21:
+        risks.append("리포트 경과 %d일" % days)
+    info = {"goal": rep["goal"], "upside": round(upside * 100, 1), "opinion": rep.get("opinion") or "",
+            "broker": rep.get("broker"), "date": rep.get("date"), "title": rep.get("title"),
+            "days": days}
+    return min(20, round(base + rec_b + op, 1)), info, tags, risks
+
+
+def tech_block(closes, vols, price, high52):
+    tags, risks = [], []
+    if len(closes) < 25:
+        return 6, {"ma5": None, "ma20": None, "ma60": None, "vr": None, "pos": None}, tags, risks
+    ma5 = mean(closes[:5])
+    ma20 = mean(closes[:20])
+    ma60 = mean(closes[:60]) if len(closes) >= 55 else mean(closes)
+    conv = None
+    if ma5 and ma20 and ma60:
+        ms = [ma5, ma20, ma60]
+        conv = (max(ms) - min(ms)) / (mean(ms) or 1)
+    pts = 0
+    if conv is not None:
+        if conv <= 0.015:
+            pts += 7
+        elif conv <= 0.03:
+            pts += 5
+        elif conv <= 0.05:
+            pts += 3
+        elif conv <= 0.08:
+            pts += 1
+    d20 = price / ma20 - 1 if ma20 else 0
+    d60 = price / ma60 - 1 if ma60 else 0
+    if -0.01 <= d20 <= 0.03:
+        pts += 6
+        tags.append("MA20 돌파 임박")
+    elif -0.01 <= d60 <= 0.03:
+        pts += 5
+        tags.append("60일선 지지선 근접")
+    elif 0.03 < d20 <= 0.08:
+        pts += 3
+    elif -0.03 <= d20 < -0.01:
+        pts += 1
+    if conv is not None and conv <= 0.03:
+        tags.append("이동평균 수렴")
+    if ma20 and ma60 and price > ma20 > ma60:
+        pts += 3
+    elif ma20 and ma60 and ma20 > ma60:
+        pts += 2
+    v5 = mean(vols[1:6]) if len(vols) > 5 else None
+    vr = (vols[0] / v5) if (v5 and vols) else None
+    if vr is not None:
+        if vr >= 1.6:
+            pts += 5
+            tags.append("거래대금 %.1f배 급증" % vr)
+        elif vr >= 1.25:
+            pts += 4
+            tags.append("거래대금 %.1f배 점증" % vr)
+        elif vr >= 1.05:
+            pts += 2
+    pos = (price / high52) if high52 else None
+    if pos is not None:
+        if 0.70 <= pos <= 0.93:
+            pts += 4
+            tags.append("고점 대비 %d%% 조정 자리" % round((1 - pos) * 100))
+        elif 0.93 < pos < 1.0:
+            pts += 1
+        if pos > 0.97:
+            risks.append("52주 최고가 -%d%% 근접" % round((1 - pos) * 100))
+    if vr is not None and vr < 0.65:
+        risks.append("거래대금 5일 평균 하회")
+    if d20 > 0.12:
+        risks.append("단기 이격 과대(+%.0f%%)" % (d20 * 100))
+    return min(25, pts), {"ma5": round(ma5, 1) if ma5 else None, "ma20": round(ma20, 1) if ma20 else None,
+                          "ma60": round(ma60, 1) if ma60 else None,
+                          "vr": round(vr, 2) if vr else None, "pos": round(pos, 3) if pos else None,
+                          "d20": round(d20 * 100, 1)}, tags, risks
+
+
+def industry_block(ind, ratio):
+    tags, risks = [], []
+    if not ind:
+        return 6, tags, risks
+    total = ind.get("gcnt") or ind.get("total") or 1
+    rank = ind.get("rank") or total
+    pctile = rank / total
+    ir = ind.get("ratio") or 0
+    if pctile <= 0.15:
+        lag = ir - ratio
+        if lag >= 2:
+            pts = 14
+        elif lag >= 0.5:
+            pts = 11
+        elif lag >= -1.5:
+            pts = 8
+        else:
+            pts = 4
+            risks.append("업종 내 선두(추격 주의)")
+        if lag >= 0.5:
+            tags.append("%s 후발 순환매" % ind.get("name"))
+        else:
+            tags.append("%s 주도 업종" % ind.get("name"))
+    elif pctile <= 0.45:
+        pts = 7
+    else:
+        pts = 3
+        if ratio > 2:
+            pts += 2
+    return min(15, pts), tags, risks
+
+
+def value_block(val):
+    tags, risks = [], []
+    per, pbr, div, cns = val.get("per", 0), val.get("pbr", 0), val.get("div", 0), val.get("cnsPer", 0)
+    pts = 0
+    if 0 < per <= 8:
+        pts += 7
+        tags.append("PER %.1f배 저평가" % per)
+    elif 0 < per <= 12:
+        pts += 5
+    elif 0 < per <= 18:
+        pts += 3
+    elif 0 < per <= 30:
+        pts += 1
+    if 0 < pbr <= 1:
+        pts += 4
+        tags.append("PBR %.2f배" % pbr)
+    elif 0 < pbr <= 2:
+        pts += 2
+    elif 0 < pbr <= 3:
+        pts += 1
+    if div >= 3:
+        pts += 3
+        tags.append("배당 %.1f%%" % div)
+    elif div >= 1.5:
+        pts += 2
+    if per and cns and cns < per * 0.85:
+        pts += 2
+        tags.append("추정이익 개선")
+    if per >= 60:
+        risks.append("PER %.0f배 부담" % per)
+    if per <= 0:
+        risks.append("적자(이익 없음)")
+    return min(15, pts), tags, risks
+
+
+def score_stock(rec):
+    price = rec["price"]
+    today = rec["today"]
+    integ = rec.get("integ") or {}
+    val = parse_integ(integ)
+    closes = rec.get("closes") or []
+    vols = rec.get("vols") or []
+    s1, sup, t1, r1 = supply_block(val.get("trend"))
+    s2, rep, t2, r2 = report_block(rec.get("report"), price, today)
+    s3, tech, t3, r3 = tech_block(closes, vols, price, val.get("high52") or 0)
+    s4, t4, r4 = industry_block(rec.get("ind"), rec.get("ratio", 0))
+    s5, t5, r5 = value_block(val)
+
+    total = s1 + s2 + s3 + s4 + s5
+    risks = r1 + r2 + r3 + r4 + r5
+    # 사후 급등 · 유동성 감점
+    if rec.get("ratio", 0) >= 8:
+        total -= 10
+        risks.insert(0, "당일 +%.1f%% 단기 과열" % rec["ratio"])
+    if val.get("high52") and price / val["high52"] > 0.97:
+        total -= 4
+    if rec.get("value", 0) and rec["value"] < 10e8:
+        total -= 6
+        risks.append("거래대금 10억 미만")
+    if rec.get("cap", 0) and rec["cap"] < 1000e8:
+        total -= 5
+        risks.append("시총 %.0f억 소형주" % (rec["cap"] / 1e8))
+    total = int(round(clamp(total, 0, 100)))
+
+    tags = []
+    for t in (t1 + t2 + t3 + t4 + t5):
+        if t and t not in tags:
+            tags.append(t)
+    why_parts = []
+    if sup.get("days"):
+        why_parts.append("외국인·기관 %d일 연속 동반 순매수" % sup["days"])
+    elif sup.get("strength", 0) >= 0.06:
+        why_parts.append("3일 외인+기관 순매수 = 거래량의 %.0f%%" % (sup["strength"] * 100))
+    if rep:
+        why_parts.append("증권사 목표가 %s원(+%.0f%%)" % (format(int(rep["goal"]), ","), rep["upside"]))
+    if tech.get("d20") is not None and -1 <= tech["d20"] <= 3:
+        why_parts.append("MA20 %+.1f%% 위치로 돌파 직전" % tech["d20"])
+    if rec.get("ind") and rec["ind"].get("ratio") is not None:
+        why_parts.append("%s 업종 %+.2f%% 대비 %+.2f%%" %
+                         (rec["ind"]["name"], rec["ind"]["ratio"], rec.get("ratio", 0)))
+    if why_parts:
+        why = " · ".join(why_parts[:3])
+    elif tags:
+        why = " · ".join(tags[:2])
+    else:
+        why = "정량 신호가 중립 구간입니다."
+    band = "강한 선행" if total >= 65 else "선행 신호" if total >= 50 else "관찰" if total >= 38 else "약함"
+    return {
+        "score": total, "band": band,
+        "parts": {"supply": s1, "report": s2, "tech": s3, "industry": s4, "value": s5},
+        "tags": tags[:4], "risks": risks[:3], "why": why,
+        "supply": sup, "report": rep, "tech": tech,
+        "val": {k: val.get(k) for k in ("per", "pbr", "div", "cnsPer", "high52", "low52", "foreignRate")},
+    }
+
+
+# ---------------------------------------------------------------- pipeline
+def session_info(now):
+    wd = now.weekday()
+    t = now.hour * 60 + now.minute
+    if wd < 5 and 9 * 60 <= t < 15 * 60 + 30:
+        return "OPEN", "정규장 진행 중"
+    if wd < 5 and 8 * 60 + 30 <= t < 9 * 60:
+        return "PRE", "장 개시 전"
+    if wd < 5 and 15 * 60 + 30 <= t < 18 * 60:
+        return "AFTER", "정규장 마감 (시간외)"
+    return "CLOSED", "장 마감"
+
+
+def next_open_label(now):
+    d = now
+    for _ in range(9):
+        d = d + dt.timedelta(days=1)
+        if d.weekday() < 5:
+            return d.strftime("%m/%d") + " 09:00 개장"
+    return ""
+
+
+def pick_candidates(universe):
+    cand = []
+    for s in universe:
+        if is_fund(s["name"]) or is_preferred(s["name"]):
+            continue
+        if s["price"] <= 0 or s["value"] <= 0:
+            continue
+        cand.append(s)
+    # 사전적 조건: 이미 급등한 종목은 후보에서 제외
+    cand = [c for c in cand if -8 <= c["ratio"] <= 8]
+    cand = [c for c in cand if c["value"] >= 8e8]
+    cand.sort(key=lambda x: -(x["value"] ** 0.5) * (1 + min(x["cap"], 3e13) / 3e13))
+    return cand[:60]
+
+
+def spark_points(closes):
+    if not closes:
+        return []
+    mx, mn = max(closes), min(closes)
+    rng = (mx - mn) or 1
+    pts = [int(round((mx - c) / rng * 100)) for c in reversed(closes)]
+    return pts
+
+
+def compute_regime(globals_, investors, breadth, indices):
+    gm = {g["sym"]: g for g in globals_}
+    s = 50.0
+    drivers = []
+
+    def g(name):
+        return gm.get(name, {}).get("ratio")
+
+    if g("^SOX") is not None:
+        s += clamp(g("^SOX") * 2.0, -18, 18)
+        drivers.append(("필라 반도체 %+.1f%%" % g("^SOX"), g("^SOX")))
+    if g("NQ=F") is not None:
+        s += clamp(g("NQ=F") * 1.8, -14, 14)
+        drivers.append(("나스닥 선물 %+.1f%%" % g("NQ=F"), g("NQ=F")))
+    if g("^IXIC") is not None and g("NQ=F") is None:
+        s += clamp(g("^IXIC") * 1.5, -14, 14)
+        drivers.append(("나스닥 %+.1f%%" % g("^IXIC"), g("^IXIC")))
+    if g("KRW=X") is not None:
+        s += clamp(-g("KRW=X") * 6, -8, 8)
+        drivers.append(("원/달러 %+.1f%% (원화%s)" % (g("KRW=X"), "강세" if g("KRW=X") < 0 else "약세"),
+                        -g("KRW=X")))
+    vix = gm.get("^VIX", {}).get("price")
+    if vix:
+        if vix < 15:
+            s += 10
+        elif vix < 20:
+            s += 5
+        elif vix < 26:
+            s -= 2
+        else:
+            s -= 12
+        drivers.append(("VIX %.1f" % vix, 20 - vix))
+    if breadth.get("total"):
+        upr = breadth["up"] / breadth["total"]
+        s += (upr - 0.5) * 26
+        drivers.append(("상승 종목 비중 %.0f%%" % (upr * 100), (upr - 0.5) * 100))
+    net = sum(i.get("foreign", 0) + i.get("organ", 0) for i in investors) if investors else 0
+    if investors:
+        s += clamp(net / 6000, -8, 8)
+        drivers.append(("외인+기관 순매수 %+.0f억" % net, net / 1000))
+    s = int(round(clamp(s, 0, 100)))
+    if s >= 68:
+        label = "우호적"
+    elif s >= 56:
+        label = "완만한 우호"
+    elif s >= 45:
+        label = "중립"
+    elif s >= 34:
+        label = "경계"
+    else:
+        label = "위험회피"
+    drivers.sort(key=lambda x: -abs(x[1]))
+    return {"score": s, "label": label, "drivers": [d[0] for d in drivers[:5]],
+            "basis": "글로벌 야간·환율·변동성·수급·시장 폭 단순 가중 (참고용)"}
+
+
+def build_snapshot():
+    t0 = time.time()
+    now = now_kst()
+    today = now.date()
+    ex = ThreadPoolExecutor(max_workers=24)
+
+    log("[1/7] 시장·업종·글로벌 수집 중…")
+    phase1 = [
+        ("idx_kospi", fetch_index, ("KOSPI",)),
+        ("idx_kosdaq", fetch_index, ("KOSDAQ",)),
+        ("inv_kospi", fetch_investor, ("KOSPI",)),
+        ("inv_kosdaq", fetch_investor, ("KOSDAQ",)),
+        ("industries", fetch_industries, ()),
+        ("research", fetch_research_list, (50,)),
+    ]
+    for mk, pages in UNIVERSE_PAGES.items():
+        for p in range(1, pages + 1):
+            phase1.append(("mk_%s_%d" % (mk, p), fetch_market_page, (mk, p)))
+    for gd in GLOBAL_DEF:
+        phase1.append(("g_" + gd[0], fetch_global_one, (gd,)))
+
+    r1 = run_batch(ex, phase1, time.time() + 70)
+
+    indices = [x for x in (r1.get("idx_kospi"), r1.get("idx_kosdaq")) if x]
+    investors = [x for x in (r1.get("inv_kospi"), r1.get("inv_kosdaq")) if x]
+    industries = r1.get("industries") or []
+    universe = []
+    for mk, pages in UNIVERSE_PAGES.items():
+        for p in range(1, pages + 1):
+            universe += (r1.get("mk_%s_%d" % (mk, p)) or [])
+    research = r1.get("research") or []
+    globals_ = [r1.get("g_" + gd[0]) for gd in GLOBAL_DEF]
+    globals_ = [g for g in globals_ if g]
+
+    log("      지수 %d · 수급 %d · 업종 %d · 유니버스 %d · 리서치 %d · 글로벌 %d"
+        % (len(indices), len(investors), len(industries), len(universe), len(research), len(globals_)))
+    log("      글로벌 출처: Yahoo %d · 네이버 %d · 실패 %d"
+        % (GLOBAL_STATS["yahoo"], GLOBAL_STATS["naver"], GLOBAL_STATS["fail"]))
+
+    # ---- phase 2: 업종 구성종목 + 리포트 상세
+    log("[2/7] 업종 구성종목 · 리포트 상세 수집 중…")
+    need = industries[:12]
+    phase2 = [("ind_%s" % g["no"], fetch_ind_members, (g["no"],)) for g in need]
+
+    latest_by_code = {}
+    for r in research:
+        c = r.get("code")
+        if not c or c in latest_by_code:
+            continue
+        try:
+            if r.get("date") and (today - dt.date.fromisoformat(r["date"])).days > 45:
+                continue
+        except Exception:
+            pass
+        latest_by_code[c] = r
+    rep_targets = list(latest_by_code.items())[:30]
+    for c, r in rep_targets:
+        phase2.append(("rep_%s" % c, fetch_research_detail, (r["rid"],)))
+
+    r2 = run_batch(ex, phase2, time.time() + 60)
+
+    ind_cache = {}
+    for g in need:
+        members = r2.get("ind_%s" % g["no"])
+        if members:
+            ind_cache[str(g["no"])] = {
+                "name": g["name"],
+                "members": [[m["code"], m["name"], round(m.get("ratio") or 0, 2),
+                             int(m.get("value") or 0)] for m in members if m.get("code")],
+            }
+    ind_by_no = {str(g["no"]): g for g in industries}
+    gcnt = len(industries) or 1
+    ind_map = {}
+    for no, ent in ind_cache.items():
+        g = ind_by_no.get(no)
+        if not g:
+            continue
+        g = dict(g, gcnt=gcnt)
+        for m in ent.get("members") or []:
+            if m[0] not in ind_map:
+                ind_map[m[0]] = g
+
+    reports = []
+    rep_by_code = {}
+    for c, r in rep_targets:
+        det = r2.get("rep_%s" % c)
+        if det and det.get("goal"):
+            rep_by_code[c] = det
+            reports.append(det)
+
+    if not universe:
+        raise RuntimeError("universe empty — 네이버 금융 응답 없음")
+
+    uniq = {}
+    for s in universe:
+        if s["code"] and s["code"] not in uniq:
+            uniq[s["code"]] = s
+
+    # 리포트만 있고 시총 상위 목록에 없는 종목은 개별 시세 조회
+    missing = [c for c in rep_by_code if c not in uniq][:15]
+    if missing:
+        r3 = run_batch(ex, [("b_%s" % c, fetch_basic, (c,)) for c in missing], time.time() + 25)
+        for c in missing:
+            b = r3.get("b_%s" % c)
+            if b and b.get("price"):
+                uniq[c] = {"code": c, "name": b["name"] or c, "market": "", "price": b["price"],
+                           "ratio": b["ratio"], "volume": 0, "value": 0, "cap": 0,
+                           "traded_at": b.get("traded_at") or ""}
+
+    # 후보 선정
+    cands = pick_candidates(list(uniq.values()))
+    have = {c["code"] for c in cands}
+    for c in list(rep_by_code.keys()):
+        if c in have:
+            continue
+        s = uniq.get(c)
+        if not s or s["ratio"] >= 14 or is_fund(s["name"]) or is_preferred(s["name"]):
+            continue
+        cands.append(s)
+        have.add(c)
+        if len(cands) >= MAX_DETAIL:
+            break
+
+    # ---- phase 3: 종목 심층(수급·재무·60일 차트)
+    log("[3/7] 종목 심층 데이터 수집 중… (%d종목)" % len(cands))
+    r4 = run_batch(ex, [("deep_%s" % s["code"], fetch_stock_deep, (s["code"],)) for s in cands],
+                   time.time() + 150)
+
+    scored = []
+    deep_by_code = {}
+    ok_deep = 0
+    for s in cands:
+        integ, candles = r4.get("deep_%s" % s["code"]) or (None, None)
+        if integ or candles:
+            ok_deep += 1
+        closes = closes_of(candles)
+        vols = vols_of(candles)
+        if closes:
+            s = dict(s, price=closes[0])
+        rec = dict(s)
+        rec["integ"] = integ
+        rec["closes"] = closes
+        rec["vols"] = vols
+        rec["report"] = rep_by_code.get(s["code"])
+        rec["ind"] = ind_map.get(s["code"])
+        rec["today"] = today
+        sc = score_stock(rec)
+        item = {
+            "code": s["code"], "name": s["name"], "market": s.get("market") or "",
+            "price": int(s["price"]), "ratio": round(float(s.get("ratio") or 0), 2),
+            "cap": int((s.get("cap") or 0) / 1e8),
+            "value": int((s.get("value") or 0) / 1e8),
+            "score": sc["score"], "band": sc["band"], "parts": sc["parts"], "tags": sc["tags"],
+            "risks": sc["risks"], "why": sc["why"],
+            "supply": sc["supply"], "report": sc["report"], "tech": sc["tech"], "val": sc["val"],
+            "ind": {"name": (rec["ind"] or {}).get("name"),
+                    "ratio": (rec["ind"] or {}).get("ratio"),
+                    "rank": (rec["ind"] or {}).get("rank"),
+                    "gcnt": (rec["ind"] or {}).get("gcnt")} if rec["ind"] else None,
+            "spark": spark_points(closes[:22]),
+        }
+        scored.append(item)
+        deep_by_code[s["code"]] = (integ, candles)
+
+    log("      심층 수집 성공 %d/%d" % (ok_deep, len(cands)))
+
+    scored.sort(key=lambda x: -x["score"])
+    picks = []
+    ind_count = {}
+    for x in scored:
+        if x.get("ratio", 0) >= 8:          # 당일 급등주는 추천에서 제외 (사후 추격 방지)
+            continue
+        if x["score"] < 40 and len(picks) >= 6:
+            continue
+        key = (x.get("ind") or {}).get("name") or x.get("market") or "-"
+        if ind_count.get(key, 0) >= 3:
+            continue
+        ind_count[key] = ind_count.get(key, 0) + 1
+        picks.append(x)
+        if len(picks) >= 10:
+            break
+    if len(picks) < 6:
+        picks = [x for x in scored if x.get("ratio", 0) < 10][:6]
+
+    supply_list = sorted(scored, key=lambda x: -(x["supply"]["strength"] * 120 + x["score"] * 0.25))[:18]
+    supply_list = [x for x in supply_list if x["supply"]["f3"] + x["supply"]["o3"] > 0][:14]
+
+    sector_lag = []
+    for g in industries[:5]:
+        ent = ind_cache.get(str(g["no"])) or {}
+        lag = [m for m in (ent.get("members") or []) if m[2] < g["ratio"] - 1.0 and m[3] > 0]
+        lag.sort(key=lambda m: -m[3])
+        if lag:
+            sector_lag.append({"name": g["name"], "ratio": round(g["ratio"], 2),
+                               "laggards": [{"code": m[0], "name": m[1], "ratio": m[2]} for m in lag[:4]]})
+
+    ind_out = [{"no": g["no"], "name": g["name"], "ratio": round(g["ratio"], 2),
+                "up": g["up"], "down": g["down"], "total": g["total"], "rank": g["rank"]}
+               for g in industries]
+    breadth = {"up": sum(g["up"] for g in industries), "down": sum(g["down"] for g in industries),
+               "flat": sum(g["flat"] for g in industries), "total": sum(g["total"] for g in industries)}
+
+    reps_out = []
+    for det in sorted(reports, key=lambda x: str(x.get("date")), reverse=True)[:18]:
+        c = det["code"]
+        px = (uniq.get(c) or {}).get("price") or det.get("price_at") or 0
+        upside = (det["goal"] / px - 1) * 100 if px else None
+        days = None
+        try:
+            days = (today - dt.date.fromisoformat(det["date"])).days
+        except Exception:
+            pass
+        reps_out.append({"code": c, "name": det.get("name"), "broker": det.get("broker"),
+                         "title": det.get("title"), "date": det.get("date"), "days": days,
+                         "goal": int(det["goal"]), "price": int(px),
+                         "upside": round(upside, 1) if upside is not None else None,
+                         "opinion": det.get("opinion") or ""})
+
+    regime = compute_regime(globals_, investors, breadth, indices)
+
+    upr = (breadth.get("up", 0) / breadth["total"]) if breadth.get("total") else 0.5
+    if upr >= 0.66:
+        context_note = ("당일 상승 종목 %.0f%% 급등일 — 추세 추종보다 눌림 대기 구간입니다. "
+                        "MA20 이격이 커 기술적 선행 점수가 낮게 나오는 것이 정상입니다.") % (upr * 100)
+    elif upr <= 0.34:
+        context_note = "당일 하락 우세 — 수급이 먼저 돌아서는 종목을 보세요."
+    else:
+        context_note = "혼조 구간 — 수급과 목표가 괴리가 함께 있는 종목이 상대적으로 유리합니다."
+    sess_state, sess_label = session_info(now)
+    data_time = (indices[0].get("traded_at") if indices else "") or now.isoformat(timespec="seconds")
+    built_at = now.isoformat(timespec="seconds")
+
+    sources = [
+        {"name": "네이버 금융 · 지수/수급", "ok": bool(indices), "n": len(indices) + len(investors)},
+        {"name": "네이버 금융 · 종목 시세", "ok": bool(universe), "n": len(universe)},
+        {"name": "네이버 금융 · 업종", "ok": bool(industries), "n": len(industries)},
+        {"name": "네이버 금융 · 리서치", "ok": bool(research), "n": len(research)},
+        {"name": "글로벌 선행 지표 · Yahoo/네이버", "ok": bool(globals_), "n": len(globals_)},
+        {"name": "종목별 수급·재무·차트", "ok": ok_deep > 0, "n": ok_deep},
+    ]
+
+    snap = {
+        "ok": True,
+        "as_of": built_at,
+        "built_at": built_at,
+        "data_time": data_time,
+        "session": {"state": sess_state, "label": sess_label, "next": next_open_label(now)},
+        "indices": indices,
+        "breadth": breadth,
+        "investor": investors,
+        "global": globals_,
+        "regime": regime,
+        "context_note": context_note,
+        "industries": ind_out,
+        "sector_lag": sector_lag,
+        "picks": picks,
+        "supply": supply_list,
+        "reports": reps_out,
+        "sources": sources,
+        "stats": {"universe": len(uniq), "scored": len(scored), "picks": len(picks),
+                  "reports": len(reps_out), "collect_ms": int((time.time() - t0) * 1000)},
+        "meta": {"cached": False, "stale": False, "mode": "static", "built_at": built_at},
+    }
+
+    # ---- phase 4: 상세 JSON 대상 종목 (추천 + 수급 + 리포트 + 스코어 상위)
+    detail_codes = []
+    for lst in (picks, supply_list):
+        for x in lst:
+            if x["code"] not in detail_codes:
+                detail_codes.append(x["code"])
+    for r in reps_out:
+        if r["code"] and r["code"] not in detail_codes:
+            detail_codes.append(r["code"])
+    for x in scored:
+        if len(detail_codes) >= MAX_DETAIL:
+            break
+        if x["code"] not in detail_codes:
+            detail_codes.append(x["code"])
+    detail_codes = detail_codes[:MAX_DETAIL]
+
+    log("[4/7] 상세 JSON 생성 중… (%d종목)" % len(detail_codes))
+    need_deep = [c for c in detail_codes if c not in deep_by_code]
+    if need_deep:
+        rd = run_batch(ex, [("deep_%s" % c, fetch_stock_deep, (c,)) for c in need_deep],
+                       time.time() + 80)
+        for c in need_deep:
+            deep_by_code[c] = rd.get("deep_%s" % c) or (None, None)
+
+    r5 = run_batch(ex, [("disc_%s" % c, fetch_disclosure, (c,)) for c in detail_codes],
+                   time.time() + 60)
+
+    stocks = {}
+    for code in detail_codes:
+        s = uniq.get(code) or {}
+        integ, candles = deep_by_code.get(code) or (None, None)
+        closes = closes_of(candles)
+        vols = vols_of(candles)
+        price = closes[0] if closes else (s.get("price") or 0)
+        ratio = s.get("ratio")
+        if ratio is None:
+            ratio = num((candles or [{}])[0].get("fluctuationsRatio")) if candles else 0
+        rec = {"price": price, "ratio": ratio or 0, "integ": integ, "closes": closes, "vols": vols,
+               "report": rep_by_code.get(code), "ind": ind_map.get(code), "today": today,
+               "cap": s.get("cap") or 0, "value": s.get("value") or 0, "name": s.get("name")}
+        sc = score_stock(rec)
+        det = rep_by_code.get(code)
+        rep_list = []
+        if det:
+            rep_list.append({"broker": det.get("broker"), "title": det.get("title"),
+                             "date": det.get("date"),
+                             "goal": int(det["goal"]) if det.get("goal") else None,
+                             "opinion": det.get("opinion"),
+                             "upside": round((det["goal"] / price - 1) * 100, 1)
+                             if det.get("goal") and price else None})
+        disc = [{"title": d.get("title"), "time": (d.get("datetime") or "")[:16]}
+                for d in (r5.get("disc_%s" % code) or [])[:8]]
+        ind = ind_map.get(code)
+        stocks[code] = {
+            "ok": True, "code": code,
+            "name": s.get("name") or rec.get("name") or code,
+            "market": s.get("market") or "",
+            "price": int(price), "ratio": round(float(ratio or 0), 2),
+            "state": "OPEN" if sess_state == "OPEN" else "CLOSE",
+            "traded_at": s.get("traded_at") or data_time,
+            "score": sc["score"], "band": sc["band"], "parts": sc["parts"], "tags": sc["tags"],
+            "risks": sc["risks"], "why": sc["why"], "supply": sc["supply"],
+            "tech": sc["tech"], "val": sc["val"], "report": sc["report"],
+            "ind": {"name": ind.get("name"), "ratio": ind.get("ratio"),
+                    "rank": ind.get("rank"), "gcnt": ind.get("gcnt")} if ind else None,
+            "cap": int((s.get("cap") or 0) / 1e8), "value": int((s.get("value") or 0) / 1e8),
+            "spark": spark_points(closes[:40]),
+            "candles": [{"d": (c.get("localTradedAt") or "")[5:],
+                         "c": int(num(c.get("closePrice"))),
+                         "r": num(c.get("fluctuationsRatio"))} for c in (candles or [])[:30]],
+            "disclosure": disc, "reports": rep_list,
+            "as_of": built_at,
+            "built_at": built_at,
+        }
+
+    # 검색 인덱스(경량)
+    uni_items = []
+    seen = set()
+    for code, s in uniq.items():
+        if code in seen:
+            continue
+        seen.add(code)
+        uni_items.append({"code": code, "name": s.get("name") or code,
+                          "market": s.get("market") or "",
+                          "price": int(s.get("price") or 0),
+                          "ratio": round(float(s.get("ratio") or 0), 2),
+                          "cap": int((s.get("cap") or 0) / 1e8),
+                          "value": int((s.get("value") or 0) / 1e8)})
+    uni_items.sort(key=lambda x: -(x["cap"] or 0))
+
+    universe_doc = {"ok": True, "built_at": built_at, "as_of": built_at,
+                    "count": len(uni_items), "items": uni_items}
+
+    manifest = {"app": "상승 데쉬보드", "version": "static-1", "built_at": built_at,
+                "mode": "GitHub Pages · 정적 JSON",
+                "stocks": sorted(stocks.keys()),
+                "stocks_count": len(stocks),
+                "universe_count": len(uni_items),
+                "schedule": "평일 08:30·08:50 / 09:00~15:30 매 30분 / 16:00·18:00 (KST)"}
+
+    log("[5/7] 산출물 스코어 %d종목 · 추천 %d · 수급 %d · 리포트 %d"
+        % (len(scored), len(picks), len(supply_list), len(reps_out)))
+    return snap, universe_doc, stocks, manifest, (time.time() - t0)
+
+
+def write_json(path, obj, compact=True):
+    tmp = path + ".tmp"
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(tmp, "w", encoding="utf-8") as f:
+        if compact:
+            json.dump(obj, f, ensure_ascii=False, separators=(",", ":"))
+        else:
+            json.dump(obj, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, path)
+
+
+def main():
+    global QUIET
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default=os.path.join(os.path.dirname(os.path.dirname(
+        os.path.abspath(__file__))), "data"))
+    ap.add_argument("--quiet", action="store_true")
+    args = ap.parse_args()
+    QUIET = args.quiet
+    out = os.path.abspath(args.out)
+
+    log("상승 데쉬보드 · 정적 데이터 빌드 시작 (%s KST)" % now_kst().strftime("%Y-%m-%d %H:%M:%S"))
+    try:
+        snap, universe_doc, stocks, manifest, elapsed = build_snapshot()
+    except Exception as e:
+        print("BUILD FAILED: %s" % e, file=sys.stderr)
+        return 1
+
+    log("[6/7] 파일 쓰기 → %s" % out)
+    write_json(os.path.join(out, "live.json"), snap)
+    write_json(os.path.join(out, "universe.json"), universe_doc)
+    for code, doc in stocks.items():
+        write_json(os.path.join(out, "stocks", "%s.json" % code), doc)
+    write_json(os.path.join(out, "manifest.json"), manifest)
+    # 지난 실행에서 만든 상세 파일 중 이번 대상이 아닌 것은 정리
+    sdir = os.path.join(out, "stocks")
+    keep = {"%s.json" % c for c in stocks}
+    if os.path.isdir(sdir):
+        for fn in os.listdir(sdir):
+            if fn.endswith(".json") and fn not in keep:
+                os.remove(os.path.join(sdir, fn))
+
+    def size(p):
+        return os.path.getsize(p) / 1024.0
+
+    log("[7/7] 완료 — %.1f초" % elapsed)
+    log("      live.json      %7.1f KB" % size(os.path.join(out, "live.json")))
+    log("      universe.json  %7.1f KB (%d종목)" % (size(os.path.join(out, "universe.json")),
+                                                   universe_doc["count"]))
+    log("      stocks/*.json  %7.1f KB (%d파일)" % (
+        sum(size(os.path.join(sdir, "%s.json" % c)) for c in stocks), len(stocks)))
+    log("      기준시각 %s · 세션 %s" % (snap["data_time"], snap["session"]["label"]))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
