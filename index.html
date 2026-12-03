@@ -487,6 +487,19 @@ section.tab.active{display:block;animation:fade .22s ease-out}
 .lt-bar .l{flex:1;min-width:0}
 .lt-bar .l b{display:block;font-size:13px;font-weight:750;letter-spacing:-.02em}
 .lt-bar .l span{display:block;font-size:10.5px;color:var(--tx3);margin-top:2px;line-height:1.45}
+/* 홈 상단 장기투자 바로가기 */
+.lt-jump{display:flex;align-items:center;gap:11px;margin-bottom:12px;
+  background:radial-gradient(120% 140% at 0% 0%,color-mix(in srgb,var(--violet) 15%,transparent),transparent 62%),var(--card);
+  border:1px solid color-mix(in srgb,var(--violet) 30%,var(--line-soft))}
+.lj-ic{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;flex:0 0 auto;
+  font-size:17px;background:color-mix(in srgb,var(--violet) 14%,transparent);
+  border:1px solid color-mix(in srgb,var(--violet) 32%,transparent)}
+.lj-l{flex:1;min-width:0}
+.lj-l b{display:block;font-size:13px;font-weight:800;letter-spacing:-.02em}
+.lj-l span{display:block;font-size:10.5px;color:var(--tx3);margin-top:2px;line-height:1.45}
+.lj-go{flex:0 0 auto;white-space:nowrap;font-size:11.5px;font-weight:800;padding:8px 12px;border-radius:10px;
+  color:#160B26;background:var(--violet);border:1px solid transparent;line-height:1.2}
+.lj-go:active{transform:scale(.97)}
 .lt-note{display:flex;gap:6px;align-items:baseline;font-size:10.5px;color:var(--tx2);
   background:color-mix(in srgb,var(--violet) 9%,var(--card));border:1px solid color-mix(in srgb,var(--violet) 26%,transparent);
   border-radius:10px;padding:7px 9px;margin-bottom:10px;line-height:1.5}
@@ -749,7 +762,7 @@ function refresh(){
 }
 
 /* ---------------- tabs ---------------- */
-var TABS=[{id:"home",label:"홈",sub:"선행 레이더"},{id:"picks",label:"매수추천",sub:"5축 기본 점수"},{id:"supply",label:"수급 선행",sub:"외인·기관"},{id:"reports",label:"리포트",sub:"목표가"},{id:"market",label:"업종·시장",sub:"순환매"},{id:"watch",label:"관심종목",sub:"내 목록"}];
+var TABS=[{id:"home",label:"홈",sub:"선행 레이더"},{id:"picks",label:"매수추천",sub:"5축 기본 점수"},{id:"longterm",label:"장기투자",sub:"2027~2030 병목"},{id:"supply",label:"수급 선행",sub:"외인·기관"},{id:"reports",label:"리포트",sub:"목표가"},{id:"market",label:"업종·시장",sub:"순환매"},{id:"watch",label:"관심종목",sub:"내 목록"}];
 function buildTabs(){
   var h="";TABS.forEach(function(t){
     h+='<button role="tab" data-tab="'+t.id+'" aria-selected="'+(S.tab===t.id)+'">'+t.label+'<small>'+t.sub+'</small></button>';
@@ -777,7 +790,7 @@ function render(){
   if(d.meta&&d.meta.stale)setStatus("stale","저장된 마지막 데이터");
   else if(!S.fetchError)setStatus("live",d.session?d.session.label:"데이터");
   var v=$("#view");
-  var fn={home:renderHome,picks:renderPicks,supply:renderSupply,reports:renderReports,market:renderMarket,watch:renderWatch}[S.tab]||renderHome;
+  var fn={home:renderHome,picks:renderPicks,longterm:renderLongTermTab,supply:renderSupply,reports:renderReports,market:renderMarket,watch:renderWatch}[S.tab]||renderHome;
   v.innerHTML=fn(d);
   bind(v);
 }
@@ -992,6 +1005,30 @@ function watchLongTerm(){
   toast(added?("장기투자 "+added+"종목을 관심종목에 담았습니다"):"이미 모두 관심종목에 있습니다");
   render();
 }
+/* 장기투자 전용 탭: 8종목 전체 뷰를 맨 위에 바로 표시 */
+function renderLongTermTab(d){
+  var lt=(d&&d.long_term_picks)||null;
+  var h=noticeSmall();
+  if(!lt||!lt.items||!lt.items.length){
+    return h+'<div class="empty"><div class="ic">🏦</div><p>장기 투자 핵심 종목 데이터를 불러오지 못았습니다.<br>상단 새로고침을 눌러 다시 받아 주세요.</p></div>';
+  }
+  h+=renderLongTerm(d);
+  h+='<div class="notice sm" style="background:var(--card);border-color:var(--line-soft)"><b style="color:var(--violet)">읽는 법</b> 링 점수는 <b>5축 기본 점수</b>(중기 잣대)라 장기 보유 판단의 보조 지표입니다. 카드의 ‘분할’은 진입 구간 가이드이며, 종목을 누르면 장기 논거·분할 구간과 함께 시세·수급·리포트를 볼 수 있습니다.</div>';
+  return h;
+}
+/* 홈 상단 바로가기 카드 (긴 장기투자 섹션 대체) */
+function ltJump(d){
+  var lt=(d&&d.long_term_picks)||null;
+  if(!lt||!lt.items||!lt.items.length)return "";
+  var all=lt.items.length,got=ltWatchedCount();
+  var themes=(lt.groups||[]).filter(function(g){return g.items&&g.items.length;})
+    .map(function(g){return esc(g.short||g.label)+" "+g.items.length;}).join(" · ");
+  var usn=((d&&d.us_themes)||[]).length;
+  return '<div class="card lt-jump"><div class="lj-ic" aria-hidden="true">🏦</div>'+
+    '<div class="lj-l"><b>장기 투자 핵심 종목 '+all+'종목</b>'+
+    '<span>'+esc(lt.horizon||"2027~2030")+' 매크로 병목 · '+themes+(usn?' · 미국 병행 '+usn+'종목':'')+'</span></div>'+
+    '<button class="lj-go" id="goLongTerm" title="장기투자 탭으로 이동">보러가기 →</button></div>';
+}
 
 function renderHome(d){
   var picks=d.picks||[],sup=d.supply||[],reps=d.reports||[];
@@ -1001,6 +1038,7 @@ function renderHome(d){
   var reg=d.regime||{score:50,label:"–",drivers:[]};
   var h="";
   h+=noticeSmall();
+  h+=ltJump(d);
   h+=renderTomorrow(d);
   h+='<div class="home-grid">';
   h+='<div class="card"><div class="card-head"><h2>시장 온도</h2><span class="grow"></span><span class="sub">'+(d.session?(d.session.state==="OPEN"?"장중":"종가"):"")+'</span></div>';
@@ -1035,7 +1073,6 @@ function renderHome(d){
   }
 
   h+='</div>';
-  h+=renderLongTerm(d);
   h+=renderTrackRecord(d);
   h+=globalStrip(d.global||[]);
   return h;
@@ -1226,6 +1263,8 @@ function bind(root){
   });
   var gp=$("#goPicks",root);
   if(gp)gp.addEventListener("click",function(){selectTab("picks");});
+  var gl=$("#goLongTerm",root);
+  if(gl)gl.addEventListener("click",function(){selectTab("longterm");window.scrollTo(0,0);});
   $$(".star[data-code]",root).forEach(function(b){
     b.addEventListener("click",function(ev){ev.stopPropagation();toggleWatch(b.dataset.code,b.dataset.name);});
   });

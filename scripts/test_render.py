@@ -55,6 +55,8 @@ OUT.watchEmpty = renderWatch(T_DATA);
 S.watch = {"005930":"삼성전자"};
 OUT.watchOne = renderWatch(T_DATA);
 OUT.longterm = renderLongTerm(T_DATA);
+OUT.longtermTab = renderLongTermTab(T_DATA);
+OUT.tabs = TABS.map(function(t){return t.id+"|"+t.label;}).join(",");
 OUT.sheet = sheetHTML(T_STOCK);
 OUT.fallback = fallbackHTML("000660","SK하이닉스");
 OUT.built = builtLabel(T_DATA);
@@ -107,10 +109,23 @@ need("sheet", stock["name"], "신호 분해", "60일 주가", "수급 (최근 3�
 need("fallback", "SK하이닉스", "finance.naver.com/item/main.naver?code=000660", "네이버 증권에서")
 need("notice", "데이터 생성")
 
-# ---- 5) 장기 투자 핵심 종목 8종목 (별도 섹션 · 관심담기 · 상세 JSON)
+# ---- 5) 장기 투자 핵심 종목 8종목 (전용 탭 · 관심담기 · 상세 JSON)
 need("longterm", "장기 투자 핵심 종목", "장기투자 8종목 관심담기", "2027~2030", "분할",
      "미국 병행 참고 종목", "전력", "정유", "AI코어")
-need("home", "장기 투자 핵심 종목", "장기투자 8종목 관심담기")
+need("longtermTab", "장기 투자 핵심 종목", "장기투자 8종목 관심담기", "2027~2030", "분할",
+     "미국 병행 참고 종목", "전력", "정유", "AI코어", "읽는 법")
+# 상단 탭바: 매수추천 바로 다음에 장기투자 전용 탭
+TAB_WANT = "home|홈,picks|매수추천,longterm|장기투자,supply|수급 선행,reports|리포트,market|업종·시장,watch|관심종목"
+if out.get("tabs") != TAB_WANT:
+    fails.append("TABS: %r (need %r)" % (out.get("tabs"), TAB_WANT))
+if "longterm:renderLongTermTab" not in html:
+    fails.append("index.html: 장기투자 탭 렌더 디스패치 없음")
+# 홈은 긴 장기투자 섹션 대신 바로가기 카드만 두고 스크롤 부담 경감
+need("home", "장기 투자 핵심 종목", 'id="goLongTerm"', "보러가기")
+if 'class="lt-group"' in (out.get("home") or "") or "미국 병행 참고 종목" in (out.get("home") or ""):
+    fails.append("home: 장기투자 전체 섹션이 남아 있음(중복)")
+if 'id="goLongTerm"' not in (out.get("home") or ""):
+    fails.append("home: goLongTerm 바로가기 버튼 없음")
 need("watchEmpty", "장기 투자 핵심 종목", "장기투자 8종목 관심담기")
 lt = live.get("long_term_picks") or {}
 lt_items = lt.get("items") or []
@@ -131,8 +146,8 @@ for it in lt_items:
         fails.append("long_term_picks %s: manifest에 없음(클릭 상세 불가)" % it.get("code"))
     if not os.path.exists(REPO + "/data/stocks/%s.json" % it.get("code")):
         fails.append("long_term_picks %s: stocks json 없음" % it.get("code"))
-    if it.get("name") and it["name"] not in (out.get("longterm") or ""):
-        fails.append("long_term_picks %s: 섹션에 렌더되지 않음" % it.get("code"))
+    if it.get("name") and it["name"] not in (out.get("longtermTab") or ""):
+        fails.append("long_term_picks %s: 탭에 렌더되지 않음" % it.get("code"))
 if set(mf.get("long_term") or []) != set(lt_codes):
     fails.append("manifest.long_term 불일치: %r" % (mf.get("long_term"),))
 groups = lt.get("groups") or []
@@ -251,7 +266,7 @@ for it in tp_items:
 
 # 태그 균형 검사 (렌더 결과가 깨진 마크업이면 레이아웃이 무너짐)
 for sec in ("home", "picks", "supply", "reports", "market", "watchOne", "watchEmpty", "sheet",
-            "fallback", "longterm"):
+            "fallback", "longterm", "longtermTab"):
     h = out.get(sec) or ""
     for tag in ("div", "article", "button"):
         o = len(re.findall(r"<%s[ >]" % tag, h))
