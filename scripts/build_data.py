@@ -1270,19 +1270,27 @@ HIST_NAME = "picks_history.json"
 
 
 def history_path(out_dir):
-    return os.path.join(out_dir or "data", HIST_SUBDIR, HIST_NAME)
+    """--out 미지정 시에도 저장소 data/ 를 가리킨다(cwd에 따라 이력이 초기화되는 것 방지)."""
+    if not out_dir:
+        out_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
+    return os.path.join(out_dir, HIST_SUBDIR, HIST_NAME)
 
 
 def load_picks_history(out_dir):
-    """data/history/picks_history.json 로드. 없으면 빈 구조."""
+    """data/history/picks_history.json 로드. 파일이 없으면 빈 구조.
+    파일은 있는데 읽거나 해석할 수 없으면 예외를 올려 빌드를 중단한다
+    (빈 히스토리로 덮어써 누적 기록을 잃는 것보다 실패가 낫다)."""
+    p = history_path(out_dir)
+    if not os.path.exists(p):
+        return {"ok": True, "version": 1, "days": {}}
     try:
-        with open(history_path(out_dir), encoding="utf-8") as f:
+        with open(p, encoding="utf-8") as f:
             d = json.load(f)
-        if isinstance(d, dict) and isinstance(d.get("days"), dict):
-            return d
-    except Exception:
-        pass
-    return {"ok": True, "version": 1, "days": {}}
+    except Exception as e:
+        raise RuntimeError("picks_history.json 읽기 실패(%s) — 덮어쓰지 않고 중단" % e)
+    if not (isinstance(d, dict) and isinstance(d.get("days"), dict)):
+        raise RuntimeError("picks_history.json 구조 이상 — 덮어쓰지 않고 중단: %s" % p)
+    return d
 
 
 def record_picks_history(hist, snap, now, sess_state, trading_date):
