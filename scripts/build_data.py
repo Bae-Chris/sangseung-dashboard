@@ -182,7 +182,22 @@ NAVER_GLOBAL = {
     "KRW=X": ("fx", "FX_USDKRW"),
     "CL=F": ("energy", "CLcv1"),
 }
-GLOBAL_STATS = {"yahoo": 0, "naver": 0, "fail": 0}
+
+# 네이버가 다루지 않는 4종(CME 선물 2종·미 10년물 금리·달러인덱스)의 공개 대체 경로.
+#  - TradingView 스캐너: 선물(CME_MINI:ES1!/NQ1!)·US10Y·DXY 모두 제공 (선물은 10분 지연 스트리밍)
+#  - CNBC quote 서비스: 미국채 10년물·달러인덱스를 전일 종가와 함께 제공 (교차 검증용)
+TV_GLOBAL = {
+    "ES=F": ("futures", "CME_MINI:ES1!"),
+    "NQ=F": ("futures", "CME_MINI:NQ1!"),
+    "^TNX": ("global", "TVC:US10Y"),
+    "DX-Y.NYB": ("global", "TVC:DXY"),
+    "^GSPC": ("global", "TVC:SPX"),
+    "^IXIC": ("global", "TVC:IXIC"),
+    "^DJI": ("global", "TVC:DJI"),
+    "^VIX": ("global", "TVC:VIX"),
+}
+CNBC_GLOBAL = {"^TNX": "US10Y", "DX-Y.NYB": ".DXY"}
+GLOBAL_STATS = {"yahoo": 0, "naver": 0, "tradingview": 0, "cnbc": 0, "fail": 0}
 
 
 def fetch_global_naver(sym):
@@ -207,6 +222,120 @@ def fetch_global_naver(sym):
         return None
     prev = price / (1 + ratio / 100.0) if ratio else None
     return {"price": price, "prev": prev, "ratio": ratio}
+
+
+def global_record(item, alt, src):
+    """보조 경로가 준 값(price/ratio/prev 또는 chg)을 글로벌 지표 레코드로 정규화."""
+    sym, name, kind, lead = item
+    price = alt.get("price")
+    if not price:
+        return None
+    prev = alt.get("prev") or None
+    chg = alt.get("chg")
+    if prev is None and chg:
+        prev = price - chg          # 등락폭만 줄 때 전일값 복원 (TV는 등락폭 단위 = 지표 단위)
+    ratio = alt.get("ratio")
+    if ratio is None:
+        ratio = ((price / prev - 1) * 100) if prev else 0.0
+    bp = None
+    if sym == "^TNX" and prev:
+        # Yahoo ^TNX는 수익률×10 스케일, TradingView/CNBC는 수익률(%) 그대로
+        bp = (price - prev) * (10 if src == "yahoo" else 100)
+    return {"sym": sym, "name": name, "kind": kind, "lead": bool(lead),
+            "price": round(price, 4), "prev": round(prev, 4) if prev else None,
+            "ratio": round(ratio, 2), "bp": round(bp, 1) if bp is not None else None}
+
+
+def _tv_scan(kind, tickers, timeout=8):
+    """TradingView 스캐너 배치 조회 → {ticker: {price, ratio, chg}}"""
+    url = "https://scanner.tradingview.com/%s/scan" % kind
+    payload = {"symbols": {"tickers": tickers, "query": {"types": []}},
+               "columns": ["close", "change", "change_abs"]}
+    try:
+        r = requests.post(url, json=payload, timeout=timeout,
+                          headers={"User-Agent": UA_DESKTOP, "Accept": "application/json",
+                                   "Content-Type": "application/json",
+                                   "Referer": "https://www.tradingview.com/"})
+        if r.status_code != 200 or not r.content:
+            return {}
+        d = r.json()
+    except Exception:
+        return {}
+    out = {}
+    for row in d.get("data") or []:
+        vals = row.get("d") or []
+        if len(vals) < 3 or not isinstance(vals[0], (int, float)) or not vals[0]:
+            continue
+        out[row.get("s")] = {"price": float(vals[0]),
+                             "ratio": float(vals[1] or 0),
+                             "chg": float(vals[2] or 0)}
+    return out
+
+
+def fetch_global_tv_missing(syms):
+    """Yahoo·네이버에서 못 받은 지표를 TradingView 공개 스캐너로 보충."""
+    want = [(s, TV_GLOBAL[s]) for s in syms if s in TV_GLOBAL]
+    if not want:
+        return {}
+    got = {}
+    for kind in ("futures", "global"):
+        tickers = sorted({spec[1] for _, spec in want if spec[0] == kind})
+        if not tickers:
+            continue
+        res = _tv_scan(kind, tickers)
+        for s, spec in want:
+            if spec[0] == kind and spec[1] in res and s not in got:
+                got[s] = res[spec[1]]
+    # 배치가 막힌 환경에서는 단일 심볼 조회 한 번 더
+    for s, spec in want:
+        if s in got:
+            continue
+        try:
+            r = requests.get("https://scanner.tradingview.com/symbol?symbol=%s&fields=close,change,change_abs"
+                             % requests.utils.quote(spec[1], safe=""), timeout=6,
+                             headers={"User-Agent": UA_DESKTOP, "Accept": "application/json"})
+            if r.status_code != 200:
+                continue
+            d = r.json()
+            if isinstance(d, dict) and d.get("close"):
+                got[s] = {"price": float(d["close"]), "ratio": float(d.get("change") or 0),
+                          "chg": float(d.get("change_abs") or 0)}
+        except Exception:
+            pass
+    return got
+
+
+def fetch_global_cnbc_missing(syms):
+    """TradingView까지 실패한 경우 CNBC quote 서비스로 미국채 10년물·달러인덱스 보충."""
+    want = [(s, CNBC_GLOBAL[s]) for s in syms if s in CNBC_GLOBAL]
+    if not want:
+        return {}
+    q = "|".join(requests.utils.quote(c, safe="") for _, c in want)
+    url = ("https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol"
+           "?symbols=%s&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json&events=0" % q)
+    try:
+        r = requests.get(url, timeout=8, headers={"User-Agent": UA_DESKTOP,
+                                                  "Accept": "application/json"})
+        if r.status_code != 200 or not r.content:
+            return {}
+        d = r.json()
+    except Exception:
+        return {}
+    quotes = ((d.get("FormattedQuoteResult") or {}).get("FormattedQuote") or [])
+    by_code = {x.get("symbol"): x for x in quotes if x.get("code") == 0}
+    out = {}
+    for s, code in want:
+        qd = by_code.get(code)
+        if not qd:
+            continue
+        price = num(qd.get("last"))
+        if not price:
+            continue
+        out[s] = {"price": price,
+                  "prev": num(qd.get("previous_day_closing")) or None,
+                  "ratio": num(qd.get("change_pct"), None),
+                  "chg": num(qd.get("change"))}
+    return out
 
 
 def fetch_global_one(item):
@@ -246,19 +375,13 @@ def fetch_global_one(item):
             else:
                 prev = meta.get("chartPreviousClose") or meta.get("previousClose")
     if price is not None:
-        ratio = ((price / prev - 1) * 100) if prev else 0.0
-        tnx = (price - prev) * 100 if sym == "^TNX" and prev else None
         GLOBAL_STATS["yahoo"] += 1
-    else:
-        alt = fetch_global_naver(sym)
-        if not alt:
-            GLOBAL_STATS["fail"] += 1
-            return None
-        price, prev, ratio = alt["price"], alt["prev"], alt["ratio"]
+        return global_record(item, {"price": price, "prev": prev, "ratio": ratio}, "yahoo")
+    alt = fetch_global_naver(sym)
+    if alt:
         GLOBAL_STATS["naver"] += 1
-    return {"sym": sym, "name": name, "kind": kind, "lead": bool(lead),
-            "price": round(price, 4), "prev": round(prev, 4) if prev else None,
-            "ratio": round(ratio, 2), "bp": round(tnx, 1) if tnx is not None else None}
+        return global_record(item, alt, "naver")
+    return None   # TradingView·CNBC 보조 경로에서 마저 채운다 (build_snapshot)
 
 
 def fetch_industries():
@@ -1096,11 +1219,35 @@ def build_snapshot():
     research = r1.get("research") or []
     globals_ = [r1.get("g_" + gd[0]) for gd in GLOBAL_DEF]
     globals_ = [g for g in globals_ if g]
+    gmap = {g["sym"]: g for g in globals_}
+    miss = [gd for gd in GLOBAL_DEF if gd[0] not in gmap]
+    if miss:
+        log("      글로벌 보조 경로(CNBC/TradingView) 수집: %s"
+            % ", ".join(gd[1] for gd in miss))
+        msyms = [gd[0] for gd in miss]
+        # CNBC는 미국채·달러인덱스를 '전일 종가'와 함께 주므로 먼저, 선물은 TradingView가 담당
+        for src, fn in (("cnbc", fetch_global_cnbc_missing), ("tradingview", fetch_global_tv_missing)):
+            if not msyms:
+                break
+            try:
+                got = fn(msyms) or {}
+            except Exception:
+                got = {}
+            for gd in miss:
+                if gd[0] in got and gd[0] not in gmap:
+                    rec = global_record(gd, got[gd[0]], src)
+                    if rec:
+                        gmap[gd[0]] = rec
+                        GLOBAL_STATS[src] += 1
+            msyms = [s for s in msyms if s not in gmap]
+        globals_ = [gmap[gd[0]] for gd in GLOBAL_DEF if gd[0] in gmap]
+    GLOBAL_STATS["fail"] = len([gd for gd in GLOBAL_DEF if gd[0] not in gmap])
 
     log("      지수 %d · 수급 %d · 업종 %d · 유니버스 %d · 리서치 %d · 글로벌 %d"
         % (len(indices), len(investors), len(industries), len(universe), len(research), len(globals_)))
-    log("      글로벌 출처: Yahoo %d · 네이버 %d · 실패 %d"
-        % (GLOBAL_STATS["yahoo"], GLOBAL_STATS["naver"], GLOBAL_STATS["fail"]))
+    log("      글로벌 출처: Yahoo %d · 네이버 %d · TradingView %d · CNBC %d · 실패 %d"
+        % (GLOBAL_STATS["yahoo"], GLOBAL_STATS["naver"], GLOBAL_STATS["tradingview"],
+           GLOBAL_STATS["cnbc"], GLOBAL_STATS["fail"]))
 
     # ---- phase 2: 업종 구성종목 + 리포트 상세
     log("[2/7] 업종 구성종목 · 리포트 상세 수집 중…")
@@ -1302,7 +1449,7 @@ def build_snapshot():
         {"name": "네이버 금융 · 종목 시세", "ok": bool(universe), "n": len(universe)},
         {"name": "네이버 금융 · 업종", "ok": bool(industries), "n": len(industries)},
         {"name": "네이버 금융 · 리서치", "ok": bool(research), "n": len(research)},
-        {"name": "글로벌 선행 지표 · Yahoo/네이버", "ok": bool(globals_), "n": len(globals_)},
+        {"name": "글로벌 선행 지표 · Yahoo/네이버/TradingView", "ok": bool(globals_), "n": len(globals_)},
         {"name": "종목별 수급·재무·차트", "ok": ok_deep > 0, "n": ok_deep},
     ]
 
