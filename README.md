@@ -46,6 +46,10 @@ python3 scripts/build_data.py     # data/ 아래 JSON 생성 (약 10초)
 python3 -m http.server 8000       # 저장소 루트에서 실행 후 http://localhost:8000/
 ```
 
+## 저장소 설정(최초 1회)
+
+GitHub Pages 활성화와 자동 갱신 워크플로우 추가는 저장소 소유자가 직접 해야 합니다: [`setup/manual-steps.md`](setup/manual-steps.md)
+
 ## 참고
 
 - 공개 시장 데이터만 사용합니다. 개인정보·계좌·비공개 키는 포함하지 않습니다.
