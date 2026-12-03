@@ -988,7 +988,7 @@ function sheetHTML(d){
   if(d.disclosure&&d.disclosure.length){
     h+='<div class="eyebrow" style="margin:12px 0 4px">최근 공시</div>';
     d.disclosure.slice(0,5).forEach(function(x){
-      h+='<div class="disc"><span>'+esc((x.time||"").slice(5))+'</span><div>'+esc(x.title)+'</div></div>';
+      h+='<div class="disc"><span>'+esc(((x.time||"").replace("T"," ")).slice(5))+'</span><div>'+esc(x.title)+'</div></div>';
     });
   }
 
