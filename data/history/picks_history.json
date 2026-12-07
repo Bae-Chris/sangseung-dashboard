@@ -154,6 +154,81 @@
      "last_close": 24050
     }
    ]
+  },
+  "2026-12-07": {
+   "base_date": "2026-12-07",
+   "recorded_at": "2026-12-07T15:45:46+09:00",
+   "updated_at": "2026-12-07T15:45:46+09:00",
+   "source": "tomorrow_picks 전체 + picks Top5 (당일 종가)",
+   "items": [
+    {
+     "code": "006360",
+     "name": "GS건설",
+     "kind": "tomorrow",
+     "rank": 1,
+     "score": 87.7,
+     "base_price": 32300,
+     "also_picks": 1
+    },
+    {
+     "code": "356860",
+     "name": "티엘비",
+     "kind": "tomorrow",
+     "rank": 2,
+     "score": 86.0,
+     "base_price": 41100,
+     "also_picks": 4
+    },
+    {
+     "code": "138040",
+     "name": "메리츠금융지주",
+     "kind": "tomorrow",
+     "rank": 3,
+     "score": 79.9,
+     "base_price": 128600
+    },
+    {
+     "code": "011200",
+     "name": "HMM",
+     "kind": "tomorrow",
+     "rank": 4,
+     "score": 64.9,
+     "base_price": 24500,
+     "also_picks": 3
+    },
+    {
+     "code": "222800",
+     "name": "심텍",
+     "kind": "tomorrow",
+     "rank": 5,
+     "score": 63.4,
+     "base_price": 105900
+    },
+    {
+     "code": "064400",
+     "name": "LG씨엔에스",
+     "kind": "tomorrow",
+     "rank": 6,
+     "score": 55.6,
+     "base_price": 86000
+    },
+    {
+     "code": "023530",
+     "name": "롯데쇼핑",
+     "kind": "picks",
+     "rank": 2,
+     "score": 56,
+     "base_price": 81700
+    },
+    {
+     "code": "006260",
+     "name": "LS",
+     "kind": "picks",
+     "rank": 5,
+     "score": 50,
+     "base_price": 225500
+    }
+   ]
   }
  }
 }
