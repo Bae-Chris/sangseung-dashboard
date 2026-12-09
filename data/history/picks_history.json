@@ -312,6 +312,81 @@
      "last_close": 66500
     }
    ]
+  },
+  "2026-12-09": {
+   "base_date": "2026-12-09",
+   "recorded_at": "2026-12-09T15:42:23+09:00",
+   "updated_at": "2026-12-09T15:42:23+09:00",
+   "source": "tomorrow_picks 전체 + picks Top5 (당일 종가)",
+   "items": [
+    {
+     "code": "047050",
+     "name": "포스코인터내셔널",
+     "kind": "tomorrow",
+     "rank": 1,
+     "score": 86.9,
+     "base_price": 55900,
+     "also_picks": 2
+    },
+    {
+     "code": "006360",
+     "name": "GS건설",
+     "kind": "tomorrow",
+     "rank": 2,
+     "score": 83.7,
+     "base_price": 32100,
+     "also_picks": 3
+    },
+    {
+     "code": "011200",
+     "name": "HMM",
+     "kind": "tomorrow",
+     "rank": 3,
+     "score": 65.8,
+     "base_price": 24850,
+     "also_picks": 5
+    },
+    {
+     "code": "068270",
+     "name": "셀트리온",
+     "kind": "tomorrow",
+     "rank": 4,
+     "score": 64.4,
+     "base_price": 222000
+    },
+    {
+     "code": "086280",
+     "name": "현대글로비스",
+     "kind": "tomorrow",
+     "rank": 5,
+     "score": 64.3,
+     "base_price": 222000
+    },
+    {
+     "code": "207940",
+     "name": "삼성바이오로직스",
+     "kind": "tomorrow",
+     "rank": 6,
+     "score": 62.0,
+     "base_price": 1430000
+    },
+    {
+     "code": "383220",
+     "name": "F&F",
+     "kind": "picks",
+     "rank": 1,
+     "score": 63,
+     "base_price": 64600
+    },
+    {
+     "code": "060250",
+     "name": "NHN KCP",
+     "kind": "picks",
+     "rank": 4,
+     "score": 55,
+     "base_price": 12550
+    }
+   ]
   }
  }
 }
