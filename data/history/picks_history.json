@@ -395,6 +395,81 @@
      "last_close": 12560
     }
    ]
+  },
+  "2026-12-10": {
+   "base_date": "2026-12-10",
+   "recorded_at": "2026-12-10T15:42:28+09:00",
+   "updated_at": "2026-12-10T15:42:28+09:00",
+   "source": "tomorrow_picks 전체 + picks Top5 (당일 종가)",
+   "items": [
+    {
+     "code": "086450",
+     "name": "동국제약",
+     "kind": "tomorrow",
+     "rank": 1,
+     "score": 99,
+     "base_price": 26900,
+     "also_picks": 1
+    },
+    {
+     "code": "316140",
+     "name": "우리금융지주",
+     "kind": "tomorrow",
+     "rank": 2,
+     "score": 87.1,
+     "base_price": 32650,
+     "also_picks": 3
+    },
+    {
+     "code": "030530",
+     "name": "원익홀딩스",
+     "kind": "tomorrow",
+     "rank": 3,
+     "score": 83.7,
+     "base_price": 31800
+    },
+    {
+     "code": "055550",
+     "name": "신한지주",
+     "kind": "tomorrow",
+     "rank": 4,
+     "score": 83.2,
+     "base_price": 91500,
+     "also_picks": 5
+    },
+    {
+     "code": "247540",
+     "name": "에코프로비엠",
+     "kind": "tomorrow",
+     "rank": 5,
+     "score": 67.5,
+     "base_price": 99000
+    },
+    {
+     "code": "373220",
+     "name": "LG에너지솔루션",
+     "kind": "tomorrow",
+     "rank": 6,
+     "score": 50.8,
+     "base_price": 340000
+    },
+    {
+     "code": "090460",
+     "name": "비에이치",
+     "kind": "picks",
+     "rank": 2,
+     "score": 60,
+     "base_price": 16320
+    },
+    {
+     "code": "005440",
+     "name": "현대지에프홀딩스",
+     "kind": "picks",
+     "rank": 4,
+     "score": 53,
+     "base_price": 12460
+    }
+   ]
   }
  }
 }
