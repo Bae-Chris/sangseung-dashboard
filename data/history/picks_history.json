@@ -476,6 +476,73 @@
      "last_close": 12440
     }
    ]
+  },
+  "2026-12-11": {
+   "base_date": "2026-12-11",
+   "recorded_at": "2026-12-11T15:45:26+09:00",
+   "updated_at": "2026-12-11T15:45:26+09:00",
+   "source": "tomorrow_picks 전체 + picks Top5 (당일 종가)",
+   "items": [
+    {
+     "code": "086280",
+     "name": "현대글로비스",
+     "kind": "tomorrow",
+     "rank": 1,
+     "score": 77.7,
+     "base_price": 213000,
+     "also_picks": 3
+    },
+    {
+     "code": "015760",
+     "name": "한국전력",
+     "kind": "tomorrow",
+     "rank": 2,
+     "score": 71.0,
+     "base_price": 26500,
+     "also_picks": 5
+    },
+    {
+     "code": "473980",
+     "name": "노머스",
+     "kind": "tomorrow",
+     "rank": 3,
+     "score": 66.0,
+     "base_price": 11730,
+     "also_picks": 4
+    },
+    {
+     "code": "030530",
+     "name": "원익홀딩스",
+     "kind": "tomorrow",
+     "rank": 4,
+     "score": 55.8,
+     "base_price": 29700
+    },
+    {
+     "code": "196170",
+     "name": "알테오젠",
+     "kind": "tomorrow",
+     "rank": 5,
+     "score": 42.4,
+     "base_price": 168700
+    },
+    {
+     "code": "012330",
+     "name": "현대모비스",
+     "kind": "picks",
+     "rank": 1,
+     "score": 56,
+     "base_price": 374000
+    },
+    {
+     "code": "086450",
+     "name": "동국제약",
+     "kind": "picks",
+     "rank": 2,
+     "score": 56,
+     "base_price": 26100
+    }
+   ]
   }
  }
 }
