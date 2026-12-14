@@ -549,6 +549,94 @@
      "last_close": 26050
     }
    ]
+  },
+  "2026-12-14": {
+   "base_date": "2026-12-14",
+   "recorded_at": "2026-12-14T15:46:39+09:00",
+   "updated_at": "2026-12-14T15:46:39+09:00",
+   "source": "tomorrow_picks 전체 + picks Top5 (당일 종가)",
+   "items": [
+    {
+     "code": "011200",
+     "name": "HMM",
+     "kind": "tomorrow",
+     "rank": 1,
+     "score": 86.8,
+     "base_price": 23200
+    },
+    {
+     "code": "108490",
+     "name": "로보티즈",
+     "kind": "tomorrow",
+     "rank": 2,
+     "score": 72.0,
+     "base_price": 285000
+    },
+    {
+     "code": "068270",
+     "name": "셀트리온",
+     "kind": "tomorrow",
+     "rank": 3,
+     "score": 54.4,
+     "base_price": 226500
+    },
+    {
+     "code": "207940",
+     "name": "삼성바이오로직스",
+     "kind": "tomorrow",
+     "rank": 4,
+     "score": 53.2,
+     "base_price": 1520000
+    },
+    {
+     "code": "277810",
+     "name": "레인보우로보틱스",
+     "kind": "tomorrow",
+     "rank": 5,
+     "score": 51.9,
+     "base_price": 564000
+    },
+    {
+     "code": "271560",
+     "name": "오리온",
+     "kind": "picks",
+     "rank": 1,
+     "score": 62,
+     "base_price": 118200
+    },
+    {
+     "code": "483650",
+     "name": "달바글로벌",
+     "kind": "picks",
+     "rank": 2,
+     "score": 57,
+     "base_price": 150200
+    },
+    {
+     "code": "286940",
+     "name": "롯데이노베이트",
+     "kind": "picks",
+     "rank": 3,
+     "score": 56,
+     "base_price": 19700
+    },
+    {
+     "code": "171090",
+     "name": "선익시스템",
+     "kind": "picks",
+     "rank": 4,
+     "score": 44,
+     "base_price": 73000
+    },
+    {
+     "code": "114810",
+     "name": "한솔아이원스",
+     "kind": "picks",
+     "rank": 5,
+     "score": 44,
+     "base_price": 8070
+    }
+   ]
   }
  }
 }
