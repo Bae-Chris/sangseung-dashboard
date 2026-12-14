@@ -553,7 +553,7 @@
   "2026-12-14": {
    "base_date": "2026-12-14",
    "recorded_at": "2026-12-14T15:46:39+09:00",
-   "updated_at": "2026-12-14T15:46:39+09:00",
+   "updated_at": "2026-12-14T18:04:26+09:00",
    "source": "tomorrow_picks 전체 + picks Top5 (당일 종가)",
    "items": [
     {
@@ -562,7 +562,8 @@
      "kind": "tomorrow",
      "rank": 1,
      "score": 86.8,
-     "base_price": 23200
+     "base_price": 23200,
+     "last_close": 23150
     },
     {
      "code": "108490",
@@ -570,7 +571,8 @@
      "kind": "tomorrow",
      "rank": 2,
      "score": 72.0,
-     "base_price": 285000
+     "base_price": 285000,
+     "last_close": 285500
     },
     {
      "code": "068270",
@@ -578,7 +580,8 @@
      "kind": "tomorrow",
      "rank": 3,
      "score": 54.4,
-     "base_price": 226500
+     "base_price": 226500,
+     "last_close": 225500
     },
     {
      "code": "207940",
@@ -586,7 +589,8 @@
      "kind": "tomorrow",
      "rank": 4,
      "score": 53.2,
-     "base_price": 1520000
+     "base_price": 1520000,
+     "last_close": 1513000
     },
     {
      "code": "277810",
@@ -594,7 +598,8 @@
      "kind": "tomorrow",
      "rank": 5,
      "score": 51.9,
-     "base_price": 564000
+     "base_price": 564000,
+     "last_close": 567000
     },
     {
      "code": "271560",
@@ -602,7 +607,8 @@
      "kind": "picks",
      "rank": 1,
      "score": 62,
-     "base_price": 118200
+     "base_price": 118200,
+     "last_close": 118300
     },
     {
      "code": "483650",
@@ -610,7 +616,8 @@
      "kind": "picks",
      "rank": 2,
      "score": 57,
-     "base_price": 150200
+     "base_price": 150200,
+     "last_close": 150400
     },
     {
      "code": "286940",
@@ -618,7 +625,8 @@
      "kind": "picks",
      "rank": 3,
      "score": 56,
-     "base_price": 19700
+     "base_price": 19700,
+     "last_close": 19700
     },
     {
      "code": "171090",
@@ -626,7 +634,8 @@
      "kind": "picks",
      "rank": 4,
      "score": 44,
-     "base_price": 73000
+     "base_price": 73000,
+     "last_close": 73000
     },
     {
      "code": "114810",
@@ -634,7 +643,8 @@
      "kind": "picks",
      "rank": 5,
      "score": 44,
-     "base_price": 8070
+     "base_price": 8070,
+     "last_close": 8060
     }
    ]
   }
