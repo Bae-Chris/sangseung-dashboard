@@ -29,6 +29,9 @@ from concurrent.futures import ThreadPoolExecutor, as_completed, TimeoutError as
 
 import requests
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hermes as HY          # 헤르메스(np1) 핵심 원리 브리지 — 순수 계산 모듈
+
 # ---------------------------------------------------------------- infra
 BASE = "https://m.stock.naver.com"
 UA = ("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 "
@@ -231,6 +234,47 @@ def fetch_investor(market):
         "organ": num(d.get("institutionalValue")),
         "personal": num(d.get("personalValue")),
     }
+
+
+# ---- 헤르메스 브리지용 수집 (지수 일별 시계열·종목별 20일 수급) ---------------
+def _series_rows(raw):
+    """지수 일별 캔들 → [{"d":YYYY-MM-DD, "c":종가}] 최신순"""
+    out = []
+    for x in raw or []:
+        px = num(x.get("closePrice"))
+        d = str(x.get("localTradedAt") or "")[:10]
+        if px and len(d) == 10 and d[4] == "-":
+            out.append({"d": d, "c": px})
+    out.sort(key=lambda r: r["d"], reverse=True)
+    return out
+
+
+def fetch_index_series(code):
+    """국내 지수(KOSPI·KOSDAQ) 일별 60봉 — 국면 계산·상대강도 기준."""
+    return _series_rows(getj("/api/index/%s/price?pageSize=60" % code))
+
+
+def fetch_world_series(sym):
+    """해외 지수(.IXIC 등) 일별 60봉 — api.stock.naver.com 경로."""
+    d = getj_url("https://api.stock.naver.com/index/%s/price?pageSize=60" % sym, timeout=10)
+    return _series_rows(d if isinstance(d, list) else [])
+
+
+def fetch_flow20(code, days=25):
+    """종목별 일별 순매수(최근 days거래일) → [{"d","f","o","p"}] 거래대금 원 단위."""
+    d = getj("/api/stock/%s/trend?pageSize=%d" % (code, days))
+    rows = []
+    for r in d or []:
+        bd = str(r.get("bizdate") or "")
+        if len(bd) != 8:
+            continue
+        px = num(r.get("closePrice"))
+        day = "%s-%s-%s" % (bd[:4], bd[4:6], bd[6:8])
+        rows.append({"d": day,
+                     "f": num(r.get("foreignerPureBuyQuant")) * px,
+                     "o": num(r.get("organPureBuyQuant")) * px,
+                     "p": num(r.get("individualPureBuyQuant")) * px})
+    return rows
 
 
 GLOBAL_DEF = [
@@ -1264,6 +1308,90 @@ def compute_regime(globals_, investors, breadth, indices):
             "basis": "글로벌 야간·환율·변동성·수급·시장 폭 단순 가중 (참고용)"}
 
 
+# ---------------------------------------------------------------- 헤르메스(np1) 브리지
+HERMES_VERSION = "hermes-bridge-1"
+
+
+def index_ret60(idx_series):
+    """지수별 60거래일 수익률(상대강도 기준)."""
+    out = {}
+    for k, rows in (idx_series or {}).items():
+        s = [r["c"] for r in (rows or [])]
+        out[k] = HY.ret_pct(s, min(59, len(s) - 1)) if len(s) > 20 else None
+    return out
+
+
+def hermes_bridge(globals_, investors, breadth, idx_series, flow_rows, industries):
+    """np1-macro-forecast의 4국면·급변동 경보·수급 다이버전스·투자 행동 브리지를
+    대시보드 지표로 계산한다(KOSPI·KOSDAQ·NASDAQ)."""
+    gm = {g["sym"]: g for g in globals_ if g}
+    vix = (gm.get("^VIX") or {}).get("price")
+    upr = (breadth.get("up", 0) / breadth["total"]) if breadth.get("total") else None
+
+    def series(key):
+        return [p["c"] for p in (idx_series.get(key) or [])]
+
+    markets = []
+    for code, label, key in (("KOSPI", "코스피", "KOSPI"), ("NASDAQ", "나스닥", "IXIC"),
+                             ("KOSDAQ", "코스닥", "KOSDAQ")):
+        mp = HY.market_phase(series(key), vix=vix, up_ratio=(upr if code != "NASDAQ" else None))
+        mp["code"] = code
+        mp["label"] = label
+        mp["close"] = series(key)[0] if series(key) else None
+        markets.append(mp)
+
+    primary = next((m for m in markets if m.get("ok")), markets[0])
+    phase = primary.get("phase")
+    div = HY.flow_divergence(flow_rows) if flow_rows else None
+    hints = HY.sector_hints(gm, industries, phase) if phase else []
+
+    # 투자 행동 브리지 3줄 (np1-macro-forecast §2)
+    tone_note = ""
+    if primary.get("ok"):
+        tone_note = "%s 국면 · %s · %s" % (primary.get("short"),
+                                          ("60일 낙폭 %+.1f%%" % primary["dd60"]) if primary.get("dd60") is not None else "낙폭 확인 불가",
+                                          ("변동성 %.0f%%" % primary["vol20_ann"]) if primary.get("vol20_ann") is not None else "변동성 확인 불가")
+    bridge = [
+        {"k": "주식 비중 톤", "v": primary.get("tone") or "확인 불가", "note": tone_note},
+        {"k": "매크로 수혜 섹터",
+         "v": ", ".join(h["name"] for h in hints) if hints else "해당 없음",
+         "note": hints[0]["reason"] if hints else "금리·달러·유가 변화가 작아 업종을 고르지 않음"},
+        {"k": "다음 경계 이벤트", "v": "확인 필요",
+         "note": "FOMC·CPI·고용 캘린더 미연결 — 대표님 캘린더 기준으로 확인 필요"},
+    ]
+
+    return {
+        "version": HERMES_VERSION,
+        "primary": primary.get("code"),
+        "market": primary,
+        "markets": markets,
+        "flow": div,
+        "sectors": hints,
+        "bridge": bridge,
+        "basis": ("헤르메스 np1-macro-forecast 국면·경보·수급 다이버전스 규칙을 상승 데쉬보드 지표로 적용. "
+                  "수급 누적은 시총 상위 20종목 순매수 거래대금 합산(시장 전체 대체 지표)입니다."),
+        "disclaimer": "정량 신호이며 매수 권유가 아닙니다. 판단과 책임은 이용자에게 있습니다.",
+    }
+
+
+def hermes_stock(candles, price, high52, bench_ret60):
+    """종목 1개의 R-179 v4 눌림목 신호 + 낙폭 등급 입력값."""
+    bars = HY.bars_of(candles)
+    pull = HY.pullback_signal(bars, price=price, high52=(high52 or None), bench_ret60=bench_ret60)
+    return bars, pull
+
+
+def hermes_attach(item, sc, pull, bars, supply_days):
+    """종목 항목에 3단계 판정·신호 등급·낙폭 등급을 붙인다."""
+    vd = HY.verdict(sc["score"], sc["parts"], pull, None, sc.get("risks") or [],
+                    supply_days=supply_days, bars=len(bars))
+    return {"pull": {k: pull.get(k) for k in ("ok", "score", "label", "badge", "stage", "line", "fails",
+                                              "d20", "dd60", "vol_shrink", "rr", "rs60_rel", "basis")},
+            "checks": pull.get("checks") or [],
+            "verdict": vd,
+            "cycle": HY.drawdown_grade(pull.get("dd60"))}
+
+
 # ---------------------------------------------------------------- 추천 이력 · 사후 검증
 HIST_SUBDIR = "history"
 HIST_NAME = "picks_history.json"
@@ -1384,10 +1512,12 @@ def track_stats(rows):
             "win_rate_next": round(sum(1 for x in nxt if x > 0) / len(nxt) * 100, 1) if nxt else None}
 
 
-def compute_track_record(hist, series_by_code, snap, now):
-    """기록된 거래일별 종목 수익률(현재가·익일 종가 대비)과 승률·평균을 계산."""
+def compute_track_record(hist, series_by_code, snap, now, bench_series=None):
+    """기록된 거래일별 종목 수익률(현재가·익일 종가 대비)과 승률·평균을 계산.
+    헤르메스 사후 채점(T+1·T+5·T+20)과 지수 대비 초과수익도 함께 계산한다."""
     days_detail = []
     tot_cur, tot_next = [], []
+    all_rows = []
     latest_trading = (snap.get("data_time") or "")[:10]
 
     for d in sorted(hist["days"].keys()):
@@ -1409,27 +1539,35 @@ def compute_track_record(hist, series_by_code, snap, now):
                 next_close = ahead[-1]          # 최신순이므로 가장 가까운 다음 거래일
             ret_cur = round((cur / base - 1) * 100, 2) if (base and cur and d != latest_trading) else None
             ret_next = round((next_close / base - 1) * 100, 2) if (base and next_close) else None
+            hz = HY.horizon_returns(pairs, d, base, bench_series) if base else {}
             rows.append({"code": code, "name": it.get("name"), "kind": it.get("kind"),
                          "rank": it.get("rank"), "score": it.get("score"),
                          "base_price": int(base) if base else 0,
                          "current_price": int(cur) if cur else None,
                          "ret_current": ret_cur,
                          "next_close": int(next_close) if next_close else None,
-                         "ret_next": ret_next})
+                         "ret_next": ret_next,
+                         "horizons": {str(h): hz.get(h, {}) for h in HY.HORIZONS}})
             if ret_cur is not None:
                 tot_cur.append(ret_cur)
             if ret_next is not None:
                 tot_next.append(ret_next)
         nxt = next_trading_day(dt.date.fromisoformat(d)) if len(d) == 10 else None
+        day_stats = track_stats(rows)
+        day_stats["horizons"] = {str(h): HY.horizon_stats(rows, h) for h in HY.HORIZONS}
         days_detail.append({"date": d, "label": d[5:].replace("-", "/"),
                             "next_label": nxt.strftime("%m/%d") if nxt else "",
-                            "items": rows, "stats": track_stats(rows)})
+                            "items": rows, "stats": day_stats})
+        all_rows.extend(rows)
 
     overall = {"n": len(tot_cur),
                "avg_return": round(mean(tot_cur), 2) if tot_cur else None,
                "win_rate": round(sum(1 for x in tot_cur if x > 0) / len(tot_cur) * 100, 1) if tot_cur else None,
                "avg_return_next": round(mean(tot_next), 2) if tot_next else None,
                "win_rate_next": round(sum(1 for x in tot_next if x > 0) / len(tot_next) * 100, 1) if tot_next else None}
+    overall["horizons"] = {str(h): HY.horizon_stats(all_rows, h) for h in HY.HORIZONS}
+    overall["bands5"] = HY.score_band_stats(all_rows, lambda s: ("70+" if (s or 0) >= 70 else "60~69" if (s or 0) >= 60 else "50~59" if (s or 0) >= 50 else "~49"))
+    overall["pending5"] = sum(1 for r in all_rows if ((r.get("horizons") or {}).get("5") or {}).get("pending"))
 
     days = sorted(hist["days"].keys())
     start = days[0] if days else ""
@@ -1439,8 +1577,10 @@ def compute_track_record(hist, series_by_code, snap, now):
         note = ("%s부터 이력 누적 시작 · 내일(%s) 장중/마감부터 실시간 수익률 자동 집계"
                 % (start_label, nxt.strftime("%m/%d") if nxt else ""))
     elif tot_next:
-        note = ("%d거래일 기록 · 익일 종가 기준 평균 %+.2f%% · 승률 %.0f%%"
-                % (len(days), overall["avg_return_next"], overall["win_rate_next"] or 0))
+        note = ("%d거래일 기록 · 익일 종가 기준 평균 %+.2f%% · 승률 %.0f%% · T+5 %s"
+                % (len(days), overall["avg_return_next"], overall["win_rate_next"] or 0,
+                   ("평균 %+.2f%% (n=%d)" % (overall["horizons"]["5"]["avg"], overall["horizons"]["5"]["n"]))
+                   if overall["horizons"]["5"].get("avg") is not None else "대기"))
     elif tot_cur:
         note = ("%d거래일 기록 · 현재가 기준 평균 %+.2f%% · 승률 %.0f%%"
                 % (len(days), overall["avg_return"], overall["win_rate"] or 0))
@@ -1451,7 +1591,10 @@ def compute_track_record(hist, series_by_code, snap, now):
             "updated_at": now.isoformat(timespec="seconds"),
             "days": len(days), "latest_date": days[-1] if days else "",
             "note": note, "summary": overall, "days_detail": days_detail,
-            "basis": ("기준가 = 추천 당일 종가 · 현재가 = 최신 종가 · 익일 종가 = 기준일 다음 거래일 종가. "
+            "horizons": [{"h": h, "label": "T+%d" % h,
+                          "stats": overall["horizons"][str(h)]} for h in HY.HORIZONS],
+            "basis": ("기준가 = 추천 당일 종가 · 현재가 = 최신 종가 · 익일 종가 = 기준일 다음 거래일 종가 · "
+                      "T+5·T+20 = 이후 5·20번째 거래일 종가(미도래는 '대기') · 초과수익 = KOSPI 동일 구간 대비. "
                       "승률 = 수익률 양수 비율(단순 참고용, 수수료·세금 미반영)")}
 
 
@@ -1469,6 +1612,9 @@ def build_snapshot(out_dir=None):
         ("inv_kosdaq", fetch_investor, ("KOSDAQ",)),
         ("industries", fetch_industries, ()),
         ("research", fetch_research_list, (50,)),
+        ("ser_kospi", fetch_index_series, ("KOSPI",)),
+        ("ser_kosdaq", fetch_index_series, ("KOSDAQ",)),
+        ("ser_ixic", fetch_world_series, (".IXIC",)),
     ]
     for mk, pages in UNIVERSE_PAGES.items():
         for p in range(1, pages + 1):
@@ -1486,6 +1632,9 @@ def build_snapshot(out_dir=None):
         for p in range(1, pages + 1):
             universe += (r1.get("mk_%s_%d" % (mk, p)) or [])
     research = r1.get("research") or []
+    idx_series = {"KOSPI": r1.get("ser_kospi") or [], "KOSDAQ": r1.get("ser_kosdaq") or [],
+                  "IXIC": r1.get("ser_ixic") or []}
+    idx_ret60 = index_ret60(idx_series)
     globals_ = [r1.get("g_" + gd[0]) for gd in GLOBAL_DEF]
     globals_ = [g for g in globals_ if g]
     gmap = {g["sym"]: g for g in globals_}
@@ -1577,6 +1726,20 @@ def build_snapshot(out_dir=None):
         if s["code"] and s["code"] not in uniq:
             uniq[s["code"]] = s
 
+    # ---- 헤르메스: 시장 수급 다이버전스용 시총 상위 20종목 20일 수급
+    basket = sorted((s for s in uniq.values() if (s.get("cap") or 0) > 0
+                     and not is_fund(s.get("name")) and not is_preferred(s.get("name"))),
+                    key=lambda s: -(s.get("cap") or 0))[:20]
+    flow_rows = []
+    if basket:
+        r3f = run_batch(ex, [("fl_%s" % s["code"], fetch_flow20, (s["code"],)) for s in basket],
+                        time.time() + 30)
+        for s in basket:
+            rows = r3f.get("fl_%s" % s["code"])
+            if rows:
+                flow_rows.append(rows)
+        log("      수급 20일 표본 %d/%d종목" % (len(flow_rows), len(basket)))
+
     # 리포트만 있고 시총 상위 목록에 없는 종목은 개별 시세 조회
     missing = [c for c in rep_by_code if c not in uniq][:15]
     if missing:
@@ -1632,6 +1795,7 @@ def build_snapshot(out_dir=None):
 
     scored = []
     deep_by_code = {}
+    bars_by_code = {}
     ok_deep = 0
     for s in cands:
         integ, candles = r4.get("deep_%s" % s["code"]) or (None, None)
@@ -1663,6 +1827,10 @@ def build_snapshot(out_dir=None):
                     "gcnt": (rec["ind"] or {}).get("gcnt")} if rec["ind"] else None,
             "spark": spark_points(closes[:22]),
         }
+        bench = idx_ret60.get("KOSDAQ") if (s.get("market") == "KOSDAQ") else idx_ret60.get("KOSPI")
+        bars, pull = hermes_stock(candles, s["price"], (sc.get("val") or {}).get("high52"), bench)
+        bars_by_code[s["code"]] = bars
+        item["hermes"] = hermes_attach(item, sc, pull, bars, (sc.get("supply") or {}).get("days") or 0)
         scored.append(item)
         deep_by_code[s["code"]] = (integ, candles)
 
@@ -1705,6 +1873,47 @@ def build_snapshot(out_dir=None):
                for g in industries]
     breadth = {"up": sum(g["up"] for g in industries), "down": sum(g["down"] for g in industries),
                "flat": sum(g["flat"] for g in industries), "total": sum(g["total"] for g in industries)}
+
+    # ---- 헤르메스 브리지: 4국면·경보·수급 다이버전스·투자 행동 가이드
+    hermes_block = hermes_bridge(globals_, investors, breadth, idx_series, flow_rows, industries)
+    vd_counts = {"매수": 0, "보유": 0, "매도": 0}
+    grade_counts = {"S": 0, "A": 0, "B": 0, "–": 0}
+    for x in scored:
+        hb = (x.get("hermes") or {}).get("verdict") or {}
+        if hb.get("stage") in vd_counts:
+            vd_counts[hb["stage"]] += 1
+        g = hb.get("grade") or "–"
+        grade_counts[g] = grade_counts.get(g, 0) + 1
+    hermes_block["verdict_counts"] = vd_counts
+    hermes_block["grade_counts"] = grade_counts
+
+    pull_items = []
+    for x in sorted(scored, key=lambda z: -((z.get("hermes") or {}).get("pull") or {}).get("score", 0)):
+        hb = x.get("hermes") or {}
+        pl = hb.get("pull") or {}
+        if not pl.get("ok") or (pl.get("score") or 0) < 40:
+            continue
+        pull_items.append({
+            "code": x["code"], "name": x["name"], "price": x["price"], "ratio": x["ratio"],
+            "market": x.get("market") or "", "ind": (x.get("ind") or {}).get("name"),
+            "score": pl.get("score"), "label": pl.get("label"), "badge": pl.get("badge"),
+            "stage": pl.get("stage"), "line": pl.get("line"), "fails": pl.get("fails") or [],
+            "d20": pl.get("d20"), "dd60": pl.get("dd60"), "vol_shrink": pl.get("vol_shrink"),
+            "rr": pl.get("rr"), "rs60_rel": pl.get("rs60_rel"),
+            "verdict": hb.get("verdict"), "cycle": hb.get("cycle"),
+            "supply_days": (x.get("supply") or {}).get("days") or 0,
+            "spark": x.get("spark") or [],
+        })
+        if len(pull_items) >= 8:
+            break
+    hermes_block["pullback"] = {
+        "ok": bool(pull_items),
+        "items": pull_items,
+        "basis": ("R-179 v4 20일선 눌림목: 주도주 추세(20·60일선 우상향) · 20일선 근접 · "
+                  "전고점 대비 -8~-18% 눌림 · 조정 중 거래량 감소 · 지수 대비 상대강도 · 손익비 1.5배. "
+                  "60봉 한도로 MA120·MA200은 제외했습니다."),
+        "note": "A-2 눌림목은 '지금 추격'이 아니라 진입 자리 후보입니다. 실패 신호(60일선 이탈·윗꼬리 반복·고점 대량급락)가 있으면 배지보다 경고를 먼저 보세요.",
+    }
 
     reps_out = []
     for det in sorted(reports, key=lambda x: str(x.get("date")), reverse=True)[:18]:
@@ -1756,6 +1965,7 @@ def build_snapshot(out_dir=None):
         "investor": investors,
         "global": globals_,
         "regime": regime,
+        "hermes": hermes_block,
         "context_note": context_note,
         "industries": ind_out,
         "sector_lag": sector_lag,
@@ -1766,7 +1976,8 @@ def build_snapshot(out_dir=None):
         "sources": sources,
         "stats": {"universe": len(uniq), "scored": len(scored), "picks": len(picks),
                   "tomorrow": len(tomorrow["items"]),
-                  "reports": len(reps_out), "collect_ms": int((time.time() - t0) * 1000)},
+                  "reports": len(reps_out), "collect_ms": int((time.time() - t0) * 1000),
+                  "pullback": len(pull_items), "verdict": vd_counts},
         "meta": {"cached": False, "stale": False, "mode": "static", "built_at": built_at},
     }
 
@@ -1785,6 +1996,15 @@ def build_snapshot(out_dir=None):
             add_detail(x["code"])
     for r in reps_out:
         add_detail(r["code"])
+
+    # 성적표에 남은 과거 추천 종목도 클릭하면 상세가 열리도록(사후 채점 확인용)
+    try:
+        _hist_peek = load_picks_history(out_dir)
+        for _d, _day in (_hist_peek.get("days") or {}).items():
+            for _it in _day.get("items") or []:
+                add_detail(_it.get("code"))
+    except Exception as _e:
+        log("      경고: 이력 종목 상세 대상 추가 생략(%s)" % _e)
 
     # 시총 상위(코스피·코스닥): 검색에서 상위권 종목을 눌렀을 때 상세 시트가 바로 열리도록
     cap_sorted = sorted((s for s in uniq.values()
@@ -1860,6 +2080,12 @@ def build_snapshot(out_dir=None):
         disc = [{"title": d.get("title"), "time": (d.get("datetime") or "")[:16]}
                 for d in (r5.get("disc_%s" % code) or [])[:8]]
         ind = ind_map.get(code)
+        mb = idx_ret60.get("KOSDAQ") if (s.get("market") == "KOSDAQ") else idx_ret60.get("KOSPI")
+        dbars = bars_by_code.get(code)
+        if not dbars:
+            dbars = HY.bars_of(candles)
+        dpull = HY.pullback_signal(dbars, price=price, high52=(sc.get("val") or {}).get("high52"),
+                                   bench_ret60=mb)
         stocks[code] = {
             "ok": True, "code": code,
             "name": s.get("name") or rec.get("name") or code,
@@ -1878,6 +2104,8 @@ def build_snapshot(out_dir=None):
                          "c": int(num(c.get("closePrice"))),
                          "r": num(c.get("fluctuationsRatio"))} for c in (candles or [])[:30]],
             "disclosure": disc, "reports": rep_list,
+            "hermes": hermes_attach({"code": code}, sc, dpull, dbars,
+                                     (sc.get("supply") or {}).get("days") or 0),
             "as_of": built_at,
             "built_at": built_at,
         }
@@ -1974,7 +2202,8 @@ def build_snapshot(out_dir=None):
             if ser:
                 series_by_code[c] = ser
 
-    track = compute_track_record(hist, series_by_code, snap, now)
+    bench_series = [(r["d"], r["c"]) for r in (idx_series.get("KOSPI") or [])]
+    track = compute_track_record(hist, series_by_code, snap, now, bench_series)
     snap["track_record"] = track
     snap["stats"]["track_days"] = track["days"]
     snap["stats"]["track_items"] = sum(len(d["items"]) for d in track["days_detail"])
@@ -1991,12 +2220,20 @@ def build_snapshot(out_dir=None):
                 "universe_count": len(uni_items),
                 "history_file": "%s/%s" % (HIST_SUBDIR, HIST_NAME),
                 "history_days": track["days"],
+                "hermes": {"version": HERMES_VERSION,
+                           "phase": (hermes_block.get("market") or {}).get("phase"),
+                           "alert": (hermes_block.get("market") or {}).get("alert"),
+                           "pullback": len(pull_items), "horizons": [1, 5, 20]},
                 "detail_target": MAX_DETAIL,
                 "schedule": "평일 08:30·08:50 / 09:00~15:30 매 30분 / 16:00·18:00 (KST)"}
 
     log("[5/7] 산출물 스코어 %d종목 · 추천 %d · 수급 %d · 리포트 %d · 상세 %d · 이력 %d거래일 · 장기 %d"
         % (len(scored), len(picks), len(supply_list), len(reps_out), len(stocks), track["days"],
            len(lt_items)))
+    log("      헤르메스: %s국면 · %s · 눌림목 후보 %d · 판정 매수 %d/보유 %d/매도 %d"
+        % ((hermes_block.get("market") or {}).get("phase") or "-",
+           (hermes_block.get("market") or {}).get("alert") or "-",
+           len(pull_items), vd_counts["매수"], vd_counts["보유"], vd_counts["매도"]))
     return snap, universe_doc, stocks, manifest, hist, (time.time() - t0)
 
 

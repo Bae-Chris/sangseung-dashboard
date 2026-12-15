@@ -54,6 +54,7 @@ OUT.market = renderMarket(T_DATA);
 OUT.watchEmpty = renderWatch(T_DATA);
 S.watch = {"005930":"삼성전자"};
 OUT.watchOne = renderWatch(T_DATA);
+OUT.regime = renderRegime(T_DATA);
 OUT.longterm = renderLongTerm(T_DATA);
 OUT.longtermTab = renderLongTermTab(T_DATA);
 OUT.tabs = TABS.map(function(t){return t.id+"|"+t.label;}).join(",");
@@ -115,7 +116,7 @@ need("longterm", "장기 투자 핵심 종목", "장기투자 8종목 관심담�
 need("longtermTab", "장기 투자 핵심 종목", "장기투자 8종목 관심담기", "2027~2030", "분할",
      "미국 병행 참고 종목", "전력", "정유", "AI코어", "읽는 법")
 # 상단 탭바: 매수추천 바로 다음에 장기투자 전용 탭
-TAB_WANT = "home|홈,picks|매수추천,longterm|장기투자,supply|수급 선행,reports|리포트,market|업종·시장,watch|관심종목"
+TAB_WANT = "home|홈,regime|시장국면,picks|매수추천,longterm|장기투자,supply|수급 선행,reports|리포트,market|업종·시장,watch|관심종목"
 if out.get("tabs") != TAB_WANT:
     fails.append("TABS: %r (need %r)" % (out.get("tabs"), TAB_WANT))
 if "longterm:renderLongTermTab" not in html:
@@ -212,7 +213,10 @@ else:
         fails.append("picks_history: days 비어 있음")
     base = (live.get("tomorrow_picks") or {}).get("base_date")
     if base and base not in days:
-        fails.append("picks_history: %s 기록 없음" % base)
+        if (live.get("session") or {}).get("state") == "OPEN":
+            pass          # 장중 빌드: 당일 기록은 15:30 이후 빌드에서 생성된다
+        else:
+            fails.append("picks_history: %s 기록 없음" % base)
     else:
         rec = days.get(base) or {}
         codes = [x.get("code") for x in rec.get("items") or []]
@@ -241,7 +245,63 @@ else:
                 fails.append("track_record %s: 상세 JSON 없음" % it.get("code"))
 need("home", "추천 성적표", "사후 검증")
 need("picks", "추천 성적표")
-need("track", "추천 성적표", "기준가", "익일 종가", "익일 추천")
+need("track", "추천 성적표", "기준가", "익일 종가", "익일 추천", "T+5", "T+20")
+
+# ---- 헤르메스(np1) 핵심 원리 반영
+hm = live.get("hermes") or {}
+need("regime", "4국면", "수급 다이버전스", "3시장 국면", "투자 행동 브리지", "매크로 수혜 섹터")
+if "regime:renderRegime" not in html:
+    fails.append("index.html: 시장국면 탭 렌더 디스패치 없음")
+if not hm.get("version"):
+    fails.append("hermes: version 없음")
+mk = hm.get("market") or {}
+if mk.get("phase") not in (1, 2, 3, 4):
+    fails.append("hermes.market.phase: %r" % (mk.get("phase"),))
+if not mk.get("alert"):
+    fails.append("hermes.market.alert 없음")
+if not (mk.get("evidence") or []):
+    fails.append("hermes.market.evidence 없음")
+if not hm.get("bridge") or len(hm["bridge"]) != 3:
+    fails.append("hermes.bridge: 3줄 브리지 아님 %r" % (hm.get("bridge"),))
+if len(hm.get("markets") or []) != 3:
+    fails.append("hermes.markets: 3시장 아님")
+for m in hm.get("markets") or []:
+    if m.get("phase") is None and not m.get("ok"):
+        fails.append("hermes.markets %s: phase 미산출" % m.get("code"))
+fl = hm.get("flow") or {}
+if fl and fl.get("days") and not fl.get("label"):
+    fails.append("hermes.flow: 라벨 없음")
+pb = (hm.get("pullback") or {})
+if not pb.get("items"):
+    fails.append("hermes.pullback: 후보 없음")
+for it in pb.get("items") or []:
+    for k in ("code", "name", "score", "badge", "line", "verdict"):
+        if it.get(k) in (None, ""):
+            fails.append("pullback %s: missing %s" % (it.get("code"), k))
+    if it.get("code") not in repo_stocks:
+        fails.append("pullback %s: 상세 JSON 없음" % it.get("code"))
+if pb.get("items") and (pb["items"][0].get("name") or "") not in (out.get("picks") or ""):
+    fails.append("picks: 눌림목 후보가 렌더되지 않음")
+if "R-179 v4" not in (out.get("picks") or ""):
+    fails.append("picks: R-179 v4 섹션 없음")
+# 3단계 판정·S/A/B·낙폭 등급이 종목 카드/상세에 붙었는지
+for it in (live.get("picks") or [])[:3]:
+    h = (it.get("hermes") or {})
+    if not h.get("verdict") or h["verdict"].get("stage") not in ("매수", "보유", "매도"):
+        fails.append("picks %s: 3단계 판정 없음" % it.get("code"))
+    if not (h.get("pull") or {}).get("badge"):
+        fails.append("picks %s: 눌림목 배지 없음" % it.get("code"))
+need("sheet", "헤르메스 판정", "신호 분해")
+if not (stock.get("hermes") or {}).get("checks"):
+    fails.append("stocks/%s: 눌림목 조건 체크리스트 없음" % pick)
+hr = (tr.get("summary") or {}).get("horizons") or {}
+for h in ("1", "5", "20"):
+    if h not in hr:
+        fails.append("track_record: T+%s 지평 없음" % h)
+if "T+5" not in (out.get("track") or ""):
+    fails.append("track_record: T+5 열 없음")
+if not (tr.get("horizons") or []):
+    fails.append("track_record.horizons 없음")
 
 # ---- 익일(내일) 투자 추천 종목 ----
 tp = live.get("tomorrow_picks") or {}
@@ -266,7 +326,7 @@ for it in tp_items:
 
 # 태그 균형 검사 (렌더 결과가 깨진 마크업이면 레이아웃이 무너짐)
 for sec in ("home", "picks", "supply", "reports", "market", "watchOne", "watchEmpty", "sheet",
-            "fallback", "longterm", "longtermTab"):
+            "fallback", "longterm", "longtermTab", "regime"):
     h = out.get(sec) or ""
     for tag in ("div", "article", "button"):
         o = len(re.findall(r"<%s[ >]" % tag, h))
