@@ -407,12 +407,19 @@ def verdict(score, parts, pull, cyc, risks, supply_days=0, bars=0):
         stage = "보유"
     else:
         stage = "매도"
+    # 자리(눌림목)는 좋은데 5축 점수가 낮아 '비추천'으로 굴러가면 오해가 크다:
+    # 추세·자리가 살아 있으면 '보유(확인 후 접근)'로 둔다.
+    if stage == "매도" and ps >= 70 and not hard and not deep and (d20 is None or d20 > -8):
+        stage = "보유"
+        note_fix = "눌림목 자리는 좋지만 5축 점수가 낮아 확인 후 분할 접근"
+    else:
+        note_fix = None
     if stage == "매도" and grade in ("S", "A"):
         grade = "B"
     tone = {"매수": "buy", "보유": "hold", "매도": "sell"}[stage]
-    note = {"매수": "눌림 자리에서 분할 접근 구간",
-            "보유": "추세 유지 · 신규 추격보다 조정 대기",
-            "매도": "추세 훼손 · 보유 중이면 비중 축소, 미보유면 회피"}[stage]
+    note = note_fix or {"매수": "눌림 자리에서 분할 접근 구간",
+                        "보유": "추세 유지 · 신규 추격보다 조정 대기",
+                        "매도": "추세 훼손 · 보유 중이면 비중 축소, 미보유면 회피"}[stage]
     why = []
     if pull and pull.get("ok"):
         why.append("R-179 %s %d점" % (pull.get("label"), ps))
