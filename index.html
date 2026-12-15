@@ -535,14 +535,14 @@ section.tab.active{display:block;animation:fade .22s ease-out}
 .ph-step.p3{color:var(--accent)} .ph-step.p4{color:var(--up)}
 .hm-tone{display:flex;align-items:baseline;gap:7px;padding:8px 10px;border-radius:11px;margin-bottom:10px;
   background:color-mix(in srgb,var(--violet) 10%,var(--bg-soft));border:1px solid color-mix(in srgb,var(--violet) 22%,transparent)}
-.hm-tone .k{font-size:10px;color:var(--tx3);letter-spacing:.04em;font-weight:700}
-.hm-tone b{font-size:13px;font-weight:800;color:var(--violet)}
-.hm-tone span{font-size:10.5px;color:var(--tx3);margin-left:auto;text-align:right}
+.hm-tone .k{font-size:10px;color:var(--tx3);letter-spacing:.04em;font-weight:700;flex:0 0 auto}
+.hm-tone b{font-size:13px;font-weight:800;color:var(--violet);flex:0 0 auto}
+.hm-tone em{font-style:normal;font-size:10.5px;color:var(--tx3);margin-left:auto;text-align:right;line-height:1.35}
 .hm-guide{font-size:11.5px;color:var(--tx2);line-height:1.6;padding:9px 10px;border-radius:11px;
   background:var(--bg-soft);border:1px solid var(--line-soft);margin-bottom:10px}
 .hm-row{display:flex;gap:8px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--line-soft)}
 .hm-row:last-child{border-bottom:0}
-.hm-row .k{font-size:10px;color:var(--tx3);width:74px;flex:0 0 auto}
+.hm-row .k{font-size:10px;color:var(--tx3);width:78px;flex:0 0 auto;white-space:nowrap}
 .hm-row .v{font-size:12px;font-weight:800;flex:0 0 auto}
 .hm-row .n{font-size:10px;color:var(--tx3);flex:1;min-width:0;line-height:1.4}
 .hmrow{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--line-soft)}
@@ -917,7 +917,7 @@ function hmStrip(hm,showBadge){
   h+='<span class="vpill '+(vd.tone||"hold")+'" title="헤르메스 3단계 판정(눌림목·추세 기준)">'+esc(vd.stage||"–")+'</span>';
   if(vd.grade&&vd.grade!=="–")h+='<span class="gchip '+gcls(vd.grade)+'">신호 '+esc(vd.grade)+'</span>';
   if(showBadge&&pl.badge&&pl.badge!=="–")h+='<span class="pbbadge '+(pl.badge.indexOf("2차")>=0?"":(pl.badge.indexOf("후보")>=0?"dim2x":"warm"))+'" title="R-179 v4 20일선 눌림목">'+esc(pl.badge)+'</span>';
-  h+='<span class="gchip" title="'+esc((cy&&cy.zone)||"")+'">'+cycLabel(cy)+'</span>';
+  if(cy&&cy.grade&&cy.grade!=="–")h+='<span class="gchip" title="'+esc(cy.zone||"")+'">낙폭 '+esc(cy.grade)+'</span>';
   h+='</div>';
   return h;
 }
@@ -985,7 +985,7 @@ function retCell(v){
 function hzCell(r,k){
   var c=((r&&r.horizons)||{})[k]||null;
   if(!c||c.pending)return '<span class="dim2" title="'+esc((c&&c.reason)||"대기")+'">대기</span>';
-  var ex=(c.excess==null?"":'<span class="dim2" style="font-size:9px"> '+(c.excess>0?"+":"")+c.excess+'</span>');
+  var ex=(c.excess==null?"":'<span class="dim2" style="font-size:9px"> '+(c.excess>0?"+":"")+c.excess+'%p</span>');
   return '<span class="'+cl(c.ret)+'">'+pct1(c.ret)+'</span>'+ex;
 }
 function renderTrackRecord(d){
@@ -1306,7 +1306,7 @@ function renderRegime(d){
      '<p>'+esc(mk.label||"")+' 60일 고점 대비 '+(mk.dd60==null?"–":pct1(mk.dd60))+' · 60일선 이격 '+(mk.d60==null?"–":pct1(mk.d60))+' · 20일 실현변동성 '+(mk.vol20_ann==null?"–":mk.vol20_ann+"%")+'</p></div>'+
      '<span class="hm-alert '+(warn?"warn":"ok")+'">'+(warn?"⚠ ":"")+esc(mk.alert||"확인 불가")+'</span></div>';
   h+=phRail(mk.phase);
-  h+='<div class="hm-tone"><span class="k">주식 비중 톤</span><b>'+esc(mk.tone||"–")+'</b><span>'+esc((mk.triggers||[]).join(" · ")||"경보 신호 없음")+'</span></div>';
+  h+='<div class="hm-tone"><span class="k">주식 비중 톤</span><b>'+esc(mk.tone||"–")+'</b><em>'+esc((mk.triggers||[]).join(" · ")||"경보 신호 없음")+'</em></div>';
   h+='<div class="hm-guide">'+esc(mk.guide||"")+'</div>';
   h+=hmEvidence(mk);
   h+='<p class="dim2" style="font-size:10px;line-height:1.6">'+esc(mk.basis||"")+'</p>';
@@ -1322,7 +1322,7 @@ function renderRegime(d){
   if(fl){
     var mx=Math.max(Math.abs(fl.f||0),Math.abs(fl.o||0),Math.abs(fl.p||0),1);
     h+='<div class="card"><div class="card-head"><h2>수급 다이버전스</h2><span class="grow"></span><span class="sub">최근 '+fl.days+'거래일 누적</span></div>';
-    h+='<div class="hm-tone" style="margin-bottom:8px"><span class="k">주체별 판정</span><b>'+esc(fl.label)+'</b>'+(fl.turn?'<span>'+esc(fl.turn)+'</span>':'')+'</div>';
+    h+='<div class="hm-tone" style="margin-bottom:8px"><span class="k">주체별 판정</span><b>'+esc(fl.label)+'</b>'+(fl.turn?'<em>'+esc(fl.turn)+'</em>':'')+'</div>';
     h+=dvRow("외국인",fl.f,mx)+dvRow("기관",fl.o,mx)+dvRow("개인",fl.p,mx);
     h+='<p class="dim2" style="font-size:10px;margin-top:6px;line-height:1.55">'+esc(fl.basis||"")+'</p></div>';
   }
@@ -1361,7 +1361,7 @@ function pbCard(p){
   h+='<span class="vpill '+(vd.tone||"hold")+'">'+esc(vd.stage||"–")+'</span></div>';
   h+='<div class="pb-bar"><i style="width:'+Math.max(3,Math.min(100,p.score||0))+'%"></i></div>';
   h+='<div class="hstrip" style="margin-top:0"><span class="gchip '+gcls(vd.grade)+'">신호 '+esc(vd.grade||"–")+'</span>'+
-     '<span class="gchip" title="'+esc(cy.zone||"")+'">'+cycLabel(cy)+'</span>'+
+     (cy&&cy.grade&&cy.grade!=="–"?'<span class="gchip" title="'+esc(cy.zone||"")+'">낙폭 '+esc(cy.grade)+'</span>':'')+
      (p.supply_days?'<span class="gchip">동반매집 '+p.supply_days+'일</span>':'')+
      (p.d20!=null?'<span class="gchip">20일선 '+(p.d20>0?"+":"")+p.d20+'%</span>':'')+'</div>';
   if(p.fails&&p.fails.length)h+='<div class="riskline" style="margin-top:6px">'+p.fails.map(function(f){return '<span>⚠ '+esc(f)+'</span>';}).join("")+'</div>';

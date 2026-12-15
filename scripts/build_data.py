@@ -1353,10 +1353,10 @@ def hermes_bridge(globals_, investors, breadth, idx_series, flow_rows, industrie
                                           ("변동성 %.0f%%" % primary["vol20_ann"]) if primary.get("vol20_ann") is not None else "변동성 확인 불가")
     bridge = [
         {"k": "주식 비중 톤", "v": primary.get("tone") or "확인 불가", "note": tone_note},
-        {"k": "매크로 수혜 섹터",
+        {"k": "매크로 섹터",
          "v": ", ".join(h["name"] for h in hints) if hints else "해당 없음",
          "note": hints[0]["reason"] if hints else "금리·달러·유가 변화가 작아 업종을 고르지 않음"},
-        {"k": "다음 경계 이벤트", "v": "확인 필요",
+        {"k": "경계 이벤트", "v": "확인 필요",
          "note": "FOMC·CPI·고용 캘린더 미연결 — 대표님 캘린더 기준으로 확인 필요"},
     ]
 
