@@ -415,7 +415,7 @@ def verdict(score, parts, pull, cyc, risks, supply_days=0, bars=0):
             "매도": "추세 훼손 · 보유 중이면 비중 축소, 미보유면 회피"}[stage]
     why = []
     if pull and pull.get("ok"):
-        why.append("눌림목 %s(%d점)" % (pull.get("label"), ps))
+        why.append("R-179 %s %d점" % (pull.get("label"), ps))
     why.append("5축 %d점" % score)
     if supply_days >= 2:
         why.append("동반매집 %d일" % supply_days)
