@@ -31,8 +31,10 @@ var document={querySelector:function(){return __node();},querySelectorAll:functi
   body:{style:{},setAttribute:function(){}},addEventListener:function(){},hidden:false,
   createElement:function(){return __node();}};
 var window={matchMedia:function(){return {matches:false};},addEventListener:function(){}};
-var localStorage={getItem:function(){return null;},setItem:function(){},removeItem:function(){},
-  key:function(){return null;},length:0};
+var __ls={"pos:005930":"{\"avg\":170000,\"qty\":10,\"memo\":\"1차 분할\"}"};
+var localStorage={getItem:function(k){return Object.prototype.hasOwnProperty.call(__ls,k)?__ls[k]:null;},
+  setItem:function(k,v){__ls[k]=String(v);},removeItem:function(k){delete __ls[k];},
+  key:function(i){var ks=Object.keys(__ls);return i<ks.length?ks[i]:null;},get length(){return Object.keys(__ls).length;}};
 var sessionStorage={getItem:function(){return null;},setItem:function(){}};
 var navigator={userAgent:"test"};
 function fetch(){return {then:function(){return {catch:function(){}};}};}
@@ -54,11 +56,17 @@ OUT.market = renderMarket(T_DATA);
 OUT.watchEmpty = renderWatch(T_DATA);
 S.watch = {"005930":"삼성전자"};
 OUT.watchOne = renderWatch(T_DATA);
+OUT.pos = (function(){var p=posOf("005930");return p?(p.avg+"/"+p.qty+"/"+p.memo):"none";})();
+OUT.posMissing = posOf("000660")?"found":"none";
+OUT.signed = signedWon(123456)+"|"+signedWon(-123456);
+OUT.watchLt = watchLtBar().length>0 ? "has" : "nope";
 OUT.regime = renderRegime(T_DATA);
 OUT.longterm = renderLongTerm(T_DATA);
 OUT.longtermTab = renderLongTermTab(T_DATA);
 OUT.tabs = TABS.map(function(t){return t.id+"|"+t.label;}).join(",");
 OUT.sheet = sheetHTML(T_STOCK);
+S.watch[T_STOCK.code] = T_STOCK.name;
+OUT.sheetW = sheetHTML(T_STOCK);
 OUT.fallback = fallbackHTML("000660","SK하이닉스");
 OUT.built = builtLabel(T_DATA);
 OUT.notice = noticeSmall();
@@ -247,6 +255,24 @@ need("home", "추천 성적표", "사후 검증")
 need("picks", "추천 성적표")
 need("track", "추천 성적표", "기준가", "익일 종가", "익일 추천", "T+5", "T+20")
 
+# ---- 관심종목 손익·메모 (매수가·수량·메모 저장 → 평가손익 계산)
+need("watchOne", "내 손익", "관심종목", 'data-edit="1"', "평가손익", "수익률")
+if out.get("pos") != "170000/10/1차 분할":
+    fails.append("posOf: %r" % (out.get("pos"),))
+if out.get("posMissing") != "none":
+    fails.append("posOf(미기록): %r" % (out.get("posMissing"),))
+if out.get("signed") != "+123,456원|-123,456원":
+    fails.append("signedWon: %r" % (out.get("signed"),))
+if out.get("watchLt") != "has":
+    fails.append("watchLtBar: %r" % (out.get("watchLt"),))
+if 'id="posSheet"' not in html or 'id="posMask"' not in html:
+    fails.append("index.html: 손익 기록 시트 없음")
+if "function paintWatchNumbers" not in html or "function openPos" not in html:
+    fails.append("index.html: 손익 렌더/편집 함수 없음")
+if '#posMask' not in html:
+    fails.append("index.html: posMask 이벤트 없음")
+need("sheetW", 'id="shPos"', "손익·메모")
+
 # ---- 헤르메스(np1) 핵심 원리 반영
 hm = live.get("hermes") or {}
 need("regime", "4국면", "수급 다이버전스", "3시장 국면", "투자 행동 브리지", "매크로 수혜 섹터")
@@ -326,7 +352,7 @@ for it in tp_items:
 
 # 태그 균형 검사 (렌더 결과가 깨진 마크업이면 레이아웃이 무너짐)
 for sec in ("home", "picks", "supply", "reports", "market", "watchOne", "watchEmpty", "sheet",
-            "fallback", "longterm", "longtermTab", "regime"):
+            "fallback", "longterm", "longtermTab", "regime", "sheetW"):
     h = out.get(sec) or ""
     for tag in ("div", "article", "button"):
         o = len(re.findall(r"<%s[ >]" % tag, h))
