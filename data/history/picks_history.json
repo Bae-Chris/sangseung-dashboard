@@ -647,6 +647,80 @@
      "last_close": 8060
     }
    ]
+  },
+  "2026-12-15": {
+   "base_date": "2026-12-15",
+   "recorded_at": "2026-12-15T15:43:37+09:00",
+   "updated_at": "2026-12-15T15:43:37+09:00",
+   "source": "tomorrow_picks 전체 + picks Top5 (당일 종가)",
+   "items": [
+    {
+     "code": "003490",
+     "name": "대한항공",
+     "kind": "tomorrow",
+     "rank": 1,
+     "score": 87.3,
+     "base_price": 30500,
+     "also_picks": 3
+    },
+    {
+     "code": "161390",
+     "name": "한국타이어앤테크놀로지",
+     "kind": "tomorrow",
+     "rank": 2,
+     "score": 74.0,
+     "base_price": 63700,
+     "also_picks": 4
+    },
+    {
+     "code": "196170",
+     "name": "알테오젠",
+     "kind": "tomorrow",
+     "rank": 3,
+     "score": 64.5,
+     "base_price": 179300
+    },
+    {
+     "code": "257720",
+     "name": "실리콘투",
+     "kind": "tomorrow",
+     "rank": 4,
+     "score": 62.5,
+     "base_price": 32200
+    },
+    {
+     "code": "064400",
+     "name": "LG씨엔에스",
+     "kind": "tomorrow",
+     "rank": 5,
+     "score": 54.5,
+     "base_price": 93900
+    },
+    {
+     "code": "286940",
+     "name": "롯데이노베이트",
+     "kind": "picks",
+     "rank": 1,
+     "score": 66,
+     "base_price": 20100
+    },
+    {
+     "code": "271560",
+     "name": "오리온",
+     "kind": "picks",
+     "rank": 2,
+     "score": 64,
+     "base_price": 116400
+    },
+    {
+     "code": "456010",
+     "name": "아이씨티케이",
+     "kind": "picks",
+     "rank": 5,
+     "score": 47,
+     "base_price": 33600
+    }
+   ]
   }
  }
 }
