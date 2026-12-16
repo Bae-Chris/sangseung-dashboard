@@ -728,6 +728,87 @@
      "base_price": 33600
     }
    ]
+  },
+  "2026-12-16": {
+   "base_date": "2026-12-16",
+   "recorded_at": "2026-12-16T15:44:22+09:00",
+   "updated_at": "2026-12-16T15:44:22+09:00",
+   "source": "tomorrow_picks 전체 + picks Top5 (당일 종가)",
+   "items": [
+    {
+     "code": "195940",
+     "name": "HK이노엔",
+     "kind": "tomorrow",
+     "rank": 1,
+     "score": 91.9,
+     "base_price": 42400,
+     "also_picks": 2
+    },
+    {
+     "code": "068270",
+     "name": "셀트리온",
+     "kind": "tomorrow",
+     "rank": 2,
+     "score": 66.1,
+     "base_price": 212500
+    },
+    {
+     "code": "196170",
+     "name": "알테오젠",
+     "kind": "tomorrow",
+     "rank": 3,
+     "score": 61.5,
+     "base_price": 177000
+    },
+    {
+     "code": "064400",
+     "name": "LG씨엔에스",
+     "kind": "tomorrow",
+     "rank": 4,
+     "score": 48.6,
+     "base_price": 92300
+    },
+    {
+     "code": "036930",
+     "name": "주성엔지니어링",
+     "kind": "tomorrow",
+     "rank": 5,
+     "score": 46.0,
+     "base_price": 149400
+    },
+    {
+     "code": "212560",
+     "name": "네오오토",
+     "kind": "picks",
+     "rank": 1,
+     "score": 60,
+     "base_price": 14780
+    },
+    {
+     "code": "089590",
+     "name": "제주항공",
+     "kind": "picks",
+     "rank": 3,
+     "score": 58,
+     "base_price": 10660
+    },
+    {
+     "code": "376300",
+     "name": "디어유",
+     "kind": "picks",
+     "rank": 4,
+     "score": 55,
+     "base_price": 20500
+    },
+    {
+     "code": "175330",
+     "name": "JB금융지주",
+     "kind": "picks",
+     "rank": 5,
+     "score": 47,
+     "base_price": 22350
+    }
+   ]
   }
  }
 }
