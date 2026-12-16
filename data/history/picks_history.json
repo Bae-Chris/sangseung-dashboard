@@ -732,7 +732,7 @@
   "2026-12-16": {
    "base_date": "2026-12-16",
    "recorded_at": "2026-12-16T15:44:22+09:00",
-   "updated_at": "2026-12-16T15:44:22+09:00",
+   "updated_at": "2026-12-16T18:03:02+09:00",
    "source": "tomorrow_picks 전체 + picks Top5 (당일 종가)",
    "items": [
     {
@@ -742,7 +742,8 @@
      "rank": 1,
      "score": 91.9,
      "base_price": 42400,
-     "also_picks": 2
+     "also_picks": 2,
+     "last_close": 42550
     },
     {
      "code": "068270",
@@ -750,7 +751,8 @@
      "kind": "tomorrow",
      "rank": 2,
      "score": 66.1,
-     "base_price": 212500
+     "base_price": 212500,
+     "last_close": 212500
     },
     {
      "code": "196170",
@@ -766,7 +768,8 @@
      "kind": "tomorrow",
      "rank": 4,
      "score": 48.6,
-     "base_price": 92300
+     "base_price": 92300,
+     "last_close": 92100
     },
     {
      "code": "036930",
@@ -774,7 +777,8 @@
      "kind": "tomorrow",
      "rank": 5,
      "score": 46.0,
-     "base_price": 149400
+     "base_price": 149400,
+     "last_close": 149200
     },
     {
      "code": "212560",
@@ -782,7 +786,8 @@
      "kind": "picks",
      "rank": 1,
      "score": 60,
-     "base_price": 14780
+     "base_price": 14780,
+     "last_close": 14760
     },
     {
      "code": "089590",
@@ -790,7 +795,8 @@
      "kind": "picks",
      "rank": 3,
      "score": 58,
-     "base_price": 10660
+     "base_price": 10660,
+     "last_close": 10820
     },
     {
      "code": "376300",
@@ -798,7 +804,8 @@
      "kind": "picks",
      "rank": 4,
      "score": 55,
-     "base_price": 20500
+     "base_price": 20500,
+     "last_close": 20650
     },
     {
      "code": "175330",
@@ -806,7 +813,8 @@
      "kind": "picks",
      "rank": 5,
      "score": 47,
-     "base_price": 22350
+     "base_price": 22350,
+     "last_close": 22300
     }
    ]
   }
