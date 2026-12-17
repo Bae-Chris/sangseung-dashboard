@@ -817,6 +817,87 @@
      "last_close": 22300
     }
    ]
+  },
+  "2026-12-17": {
+   "base_date": "2026-12-17",
+   "recorded_at": "2026-12-17T15:43:57+09:00",
+   "updated_at": "2026-12-17T15:43:57+09:00",
+   "source": "tomorrow_picks 전체 + picks Top5 (당일 종가)",
+   "items": [
+    {
+     "code": "068270",
+     "name": "셀트리온",
+     "kind": "tomorrow",
+     "rank": 1,
+     "score": 70.8,
+     "base_price": 213500
+    },
+    {
+     "code": "402340",
+     "name": "SK스퀘어",
+     "kind": "tomorrow",
+     "rank": 2,
+     "score": 68.1,
+     "base_price": 722000,
+     "also_picks": 5
+    },
+    {
+     "code": "009150",
+     "name": "삼성전기",
+     "kind": "tomorrow",
+     "rank": 3,
+     "score": 54.6,
+     "base_price": 976000
+    },
+    {
+     "code": "036540",
+     "name": "SFA반도체",
+     "kind": "tomorrow",
+     "rank": 4,
+     "score": 52.4,
+     "base_price": 9870
+    },
+    {
+     "code": "005830",
+     "name": "DB손해보험",
+     "kind": "tomorrow",
+     "rank": 5,
+     "score": 51.6,
+     "base_price": 166200
+    },
+    {
+     "code": "195940",
+     "name": "HK이노엔",
+     "kind": "picks",
+     "rank": 1,
+     "score": 56,
+     "base_price": 42050
+    },
+    {
+     "code": "005930",
+     "name": "삼성전자",
+     "kind": "picks",
+     "rank": 2,
+     "score": 54,
+     "base_price": 179000
+    },
+    {
+     "code": "089590",
+     "name": "제주항공",
+     "kind": "picks",
+     "rank": 3,
+     "score": 52,
+     "base_price": 10370
+    },
+    {
+     "code": "053690",
+     "name": "한미글로벌",
+     "kind": "picks",
+     "rank": 4,
+     "score": 51,
+     "base_price": 17130
+    }
+   ]
   }
  }
 }
