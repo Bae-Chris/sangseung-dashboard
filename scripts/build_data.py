@@ -238,19 +238,31 @@ def fetch_investor(market):
 
 # ---- 헤르메스 브리지용 수집 (지수 일별 시계열·종목별 20일 수급) ---------------
 def _series_rows(raw):
-    """지수 일별 캔들 → [{"d":YYYY-MM-DD, "c":종가}] 최신순"""
+    """지수 일별 캔들 → [{"d":YYYY-MM-DD, "c":종가, "v":거래량(선택)}] 최신순"""
     out = []
     for x in raw or []:
         px = num(x.get("closePrice"))
-        d = str(x.get("localTradedAt") or "")[:10]
+        raw_d = str(x.get("localTradedAt") or x.get("localDate") or "")
+        if len(raw_d) == 8 and raw_d.isdigit():
+            d = "%s-%s-%s" % (raw_d[:4], raw_d[4:6], raw_d[6:8])
+        else:
+            d = raw_d[:10]
+        vol = num(x.get("accumulatedTradingVolume"), None) if x.get("accumulatedTradingVolume") is not None else None
         if px and len(d) == 10 and d[4] == "-":
-            out.append({"d": d, "c": px})
+            row = {"d": d, "c": px}
+            if vol is not None and vol > 0:
+                row["v"] = vol
+            out.append(row)
     out.sort(key=lambda r: r["d"], reverse=True)
     return out
 
 
 def fetch_index_series(code):
-    """국내 지수(KOSPI·KOSDAQ) 일별 60봉 — 국면 계산·상대강도 기준."""
+    """국내 지수(KOSPI·KOSDAQ) 일별 시계열 — 차트 API(거래량 포함) 우선, 실패 시 price API 대체."""
+    ch = getj_url("https://api.stock.naver.com/chart/domestic/index/%s?periodType=dayCandle" % code, timeout=10)
+    rows = _series_rows((ch or {}).get("priceInfos") if isinstance(ch, dict) else [])
+    if len(rows) >= 30:
+        return rows[:90]
     return _series_rows(getj("/api/index/%s/price?pageSize=60" % code))
 
 
@@ -1375,20 +1387,28 @@ def hermes_bridge(globals_, investors, breadth, idx_series, flow_rows, industrie
 
 
 def hermes_stock(candles, price, high52, bench_ret60):
-    """종목 1개의 R-179 v4 눌림목 신호 + 낙폭 등급 입력값."""
+    """종목 1개의 R-179 v4 눌림목 신호 + VCP 돌파 + 1R 사이징."""
     bars = HY.bars_of(candles)
     pull = HY.pullback_signal(bars, price=price, high52=(high52 or None), bench_ret60=bench_ret60)
     return bars, pull
 
 
-def hermes_attach(item, sc, pull, bars, supply_days):
-    """종목 항목에 3단계 판정·신호 등급·낙폭 등급을 붙인다."""
+def hermes_attach(item, sc, pull, bars, supply_days, price=None):
+    """종목 항목에 3단계 판정·신호 등급·낙폭 등급·VCP·1R 사이징을 붙인다."""
     vd = HY.verdict(sc["score"], sc["parts"], pull, None, sc.get("risks") or [],
                     supply_days=supply_days, bars=len(bars))
+    px = price or item.get("price") or (bars[0]["c"] if bars else None)
+    vcp = HY.vcp_breakout_signal(bars, price=px)
+    plan = HY.position_plan(px, stop=pull.get("stop"), target=pull.get("target"))
     return {"pull": {k: pull.get(k) for k in ("ok", "score", "label", "badge", "stage", "line", "fails",
-                                              "d20", "dd60", "vol_shrink", "rr", "rs60_rel", "basis")},
+                                              "d20", "dd60", "vol_shrink", "rr", "rs60_rel",
+                                              "stop", "target", "basis")},
             "checks": pull.get("checks") or [],
             "verdict": vd,
+            "vcp": {k: vcp.get(k) for k in ("ok", "score", "stage", "badge", "tightness",
+                                            "range5_pct", "near_high20", "high20",
+                                            "vol_dry", "breakout_now", "line", "checks")},
+            "plan": plan,
             "cycle": HY.drawdown_grade(pull.get("dd60"))}
 
 
@@ -1830,7 +1850,7 @@ def build_snapshot(out_dir=None):
         bench = idx_ret60.get("KOSDAQ") if (s.get("market") == "KOSDAQ") else idx_ret60.get("KOSPI")
         bars, pull = hermes_stock(candles, s["price"], (sc.get("val") or {}).get("high52"), bench)
         bars_by_code[s["code"]] = bars
-        item["hermes"] = hermes_attach(item, sc, pull, bars, (sc.get("supply") or {}).get("days") or 0)
+        item["hermes"] = hermes_attach(item, sc, pull, bars, (sc.get("supply") or {}).get("days") or 0, price=s["price"])
         scored.append(item)
         deep_by_code[s["code"]] = (integ, candles)
 
@@ -1913,6 +1933,38 @@ def build_snapshot(out_dir=None):
                   "전고점 대비 -8~-18% 눌림 · 조정 중 거래량 감소 · 지수 대비 상대강도 · 손익비 1.5배. "
                   "60봉 한도로 MA120·MA200은 제외했습니다."),
         "note": "A-2 눌림목은 '지금 추격'이 아니라 진입 자리 후보입니다. 실패 신호(60일선 이탈·윗꼬리 반복·고점 대량급락)가 있으면 배지보다 경고를 먼저 보세요.",
+    }
+
+    # ---- claude-trading-skills + day-trader-skill: 시장 폭 심화(MA20·MA60·분배일·FTD) + VCP 돌파 후보
+    hermes_block["breadth_ftd"] = HY.breadth_signals(
+        list(bars_by_code.values()), idx_series, industries=industries,
+        market_open=(session_info(now)[0] == "OPEN"),
+    )
+    vcp_items = []
+    for x in sorted(scored, key=lambda z: -((z.get("hermes") or {}).get("vcp") or {}).get("score", 0)):
+        hb = x.get("hermes") or {}
+        vp = hb.get("vcp") or {}
+        if not vp.get("ok") or (vp.get("score") or 0) < 55:
+            continue
+        vcp_items.append({
+            "code": x["code"], "name": x["name"], "price": x["price"], "ratio": x["ratio"],
+            "market": x.get("market") or "", "ind": (x.get("ind") or {}).get("name"),
+            "score": vp.get("score"), "stage": vp.get("stage"), "badge": vp.get("badge"),
+            "line": vp.get("line"), "tightness": vp.get("tightness"),
+            "range5_pct": vp.get("range5_pct"), "near_high20": vp.get("near_high20"),
+            "high20": vp.get("high20"), "vol_dry": vp.get("vol_dry"),
+            "breakout_now": vp.get("breakout_now"),
+            "verdict": hb.get("verdict"), "plan": hb.get("plan"),
+            "supply_days": (x.get("supply") or {}).get("days") or 0,
+        })
+        if len(vcp_items) >= 8:
+            break
+    hermes_block["vcp_candidates"] = {
+        "ok": bool(vcp_items),
+        "items": vcp_items,
+        "basis": ("claude-trading-skills(VCP) + day-trader-skill(돌파 스캔): 10일/20일 변동폭 수축 · "
+                  "5봉 밀집 · 20일 고점 근접(-4~+4%) · 거래량 건조/돌파 동반."),
+        "note": "돌파 직전·수축 후보는 장중 거래량 동반 돌파 여부와 아래 1R 손절선을 확인한 뒤 분할 접근하세요.",
     }
 
     reps_out = []
@@ -2105,7 +2157,7 @@ def build_snapshot(out_dir=None):
                          "r": num(c.get("fluctuationsRatio"))} for c in (candles or [])[:30]],
             "disclosure": disc, "reports": rep_list,
             "hermes": hermes_attach({"code": code}, sc, dpull, dbars,
-                                     (sc.get("supply") or {}).get("days") or 0),
+                                     (sc.get("supply") or {}).get("days") or 0, price=price),
             "as_of": built_at,
             "built_at": built_at,
         }

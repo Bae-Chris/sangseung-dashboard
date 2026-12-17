@@ -13,7 +13,9 @@ PC·모바일 브라우저에서 바로 열 수 있고, 데이터는 GitHub Acti
 ```
 index.html                 화면 (정적 HTML/CSS/JS 한 파일)
 scripts/build_data.py      네이버·Yahoo 수집 + 5축 사전적 스코어링 + JSON 생성
-scripts/hermes.py          헤르메스(np1) 핵심 원리 — 눌림목·4국면·3단계 판정·T+5/T+20 채점 (순수 계산)
+scripts/hermes.py          헤르메스(np1) 핵심 원리 + 시장 폭·FTD·분배일·VCP·1R 사이징
+setup/mcp/                 증권사 공식 MCP(키움·한투·Alpaca) 설정 템플릿 및 연동 가이드
+skills/                    한국장 트레이딩 스킬(시장 폭/FTD, VCP/1R 포지션 사이징)
 data/live.json             전체 스냅샷 (지수·수급·글로벌·추천·수급선행·리포트·업종·선행온도)
 data/universe.json         검색용 경량 종목 인덱스 (코스피·코스닥 시총 상위 + 추천/수급/리포트 종목)
 data/stocks/{code}.json    종목 상세 (60일 차트·5축 분해·밸류·수급·이동평균·리포트·공시) — 시총 상위 + 추천·수급·리포트를 합쳐 270종목

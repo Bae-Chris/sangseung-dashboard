@@ -717,3 +717,361 @@ def score_band_stats(rows, band_fn):
                     "avg": round(_mean(xs), 2) if xs else None,
                     "win": round(sum(1 for x in xs if x > 0) / len(xs) * 100, 1) if xs else None})
     return out
+
+
+# ------------------------------------------------------------------ KRX 호가·1R 포지션 사이징
+def krx_tick_size(price):
+    """KRX 유가증권·코스닥 공통 호가단위(2023년 개편 기준)."""
+    if not price or price <= 0:
+        return 1
+    p = float(price)
+    if p < 2000:
+        return 1
+    if p < 5000:
+        return 5
+    if p < 20000:
+        return 10
+    if p < 50000:
+        return 50
+    if p < 200000:
+        return 100
+    if p < 500000:
+        return 500
+    return 1000
+
+
+def round_krx_tick(price):
+    """가격을 가장 가까운 KRX 호가단위로 반올림한다."""
+    if not price or price <= 0:
+        return None
+    t = krx_tick_size(price)
+    return int(round(price / t) * t)
+
+
+def position_plan(price, stop=None, target=None, budget=10000000, risk_pct=1.0):
+    """claude-trading-skills Position Sizing + KRX 호가단위 기준 1R 매수 계획.
+
+    · 1회 허용 손실(1R) = 총 투자금 × risk_pct(%)
+    · 주당 리스크 = 진입가 - 손절가 (손절가 미지정 시 -5% 기본값)
+    · 추천 수량 = min(floor(1R / 주당 리스크), floor(총 투자금 / 진입가))
+    """
+    if not price or price <= 0:
+        return None
+    entry = round_krx_tick(price)
+    if not entry:
+        return None
+    stop_mode = "R-179 지지선"
+    if not stop or stop >= entry or stop <= 0:
+        stop = round_krx_tick(entry * 0.95)
+        stop_mode = "기본 -5%"
+    else:
+        stop = round_krx_tick(stop)
+        if stop >= entry:
+            stop = max(1, entry - krx_tick_size(entry))
+    target_mode = "전고점(60일)"
+    if not target or target <= entry:
+        target = round_krx_tick(entry * 1.15)
+        target_mode = "기본 +15%"
+    else:
+        target = round_krx_tick(target)
+
+    risk_per_share = entry - stop
+    if risk_per_share <= 0:
+        return None
+    max_loss = budget * (risk_pct / 100.0)
+    raw_qty = int(max_loss // risk_per_share)
+    cap_qty = int(budget // entry)
+    qty = max(0, min(raw_qty, cap_qty))
+    amount = qty * entry
+    actual_loss = qty * risk_per_share
+    rr = (target - entry) / float(risk_per_share) if target > entry else None
+    return {
+        "entry": entry,
+        "stop": stop,
+        "stop_mode": stop_mode,
+        "target": target,
+        "target_mode": target_mode,
+        "tick": krx_tick_size(entry),
+        "budget": int(budget),
+        "risk_pct": float(risk_pct),
+        "max_loss": int(round(max_loss)),
+        "risk_per_share": int(risk_per_share),
+        "stop_pct": round((stop / float(entry) - 1.0) * 100.0, 2),
+        "target_pct": round((target / float(entry) - 1.0) * 100.0, 2),
+        "qty": qty,
+        "split1": (qty + 1) // 2 if qty > 1 else qty,
+        "split2": qty - ((qty + 1) // 2) if qty > 1 else 0,
+        "amount": int(amount),
+        "actual_loss": int(actual_loss),
+        "rr": round(min(rr, 9.99), 2) if rr is not None else None,
+    }
+
+
+# ------------------------------------------------------------------ VCP 변동성 수축 · 돌파 (claude-trading-skills + day-trader-skill)
+def vcp_breakout_signal(bars, price=None):
+    """변동성 수축 패턴(VCP) 및 20일 고점 돌파 직전/진행 신호.
+
+    기준(60봉 일봉 한도, 당일 부분 거래량 왜곡 방지를 위해 직전 봉 기준 수축 판정):
+      1) 추세 배경: 종가 > MA60 및 MA20 > MA60(또는 MA20 우상향)
+      2) 변동성 수축(Tightness): 최근 10봉 평균 일중 변동폭 ÷ 직전 20봉 평균 변동폭 < 0.85
+      3) 횡보 타이트함: 직전 5봉 고저 폭 ≤ 8%
+      4) 저항 근접·돌파: 20일 고점 대비 -5% ~ +4% 구간
+      5) 거래량 건조/돌파: 조정 중 거래량 감소(≤0.85배) 또는 20일 고점 돌파 + 거래량 ≥1.3배
+    """
+    out = {"ok": False, "score": 0, "stage": "데이터 부족", "badge": "–",
+           "tightness": None, "range5_pct": None, "near_high20": None,
+           "high20": None, "line": "일봉 데이터가 부족합니다.", "checks": []}
+    desc = series_of(bars)
+    if len(desc) < 32:
+        return out
+    px = price or desc[0]
+    ma20, ma60 = ma(desc, 20), ma(desc, 60)
+    s20 = ma_slope(desc, 20)
+    vols = vols_of(bars)
+
+    def rng_pct(b):
+        c = b.get("c")
+        h = b.get("h")
+        l = b.get("l")
+        if not c or h is None or l is None or h < l:
+            return None
+        return (h - l) / float(c) * 100.0
+
+    r_recent = _mean([rng_pct(b) for b in bars[1:11]])
+    r_prior = _mean([rng_pct(b) for b in bars[11:31]])
+    tightness = (r_recent / r_prior) if (r_recent is not None and r_prior and r_prior > 0) else None
+
+    hi5 = max([b.get("h") or b.get("c") for b in bars[1:6]])
+    lo5 = min([b.get("l") or b.get("c") for b in bars[1:6]])
+    range5_pct = ((hi5 - lo5) / float(lo5) * 100.0) if (hi5 and lo5 and lo5 > 0) else None
+
+    high20 = max(desc[1:21])
+    near_high20 = ((px / float(high20) - 1.0) * 100.0) if high20 else None
+
+    v5, v20 = _mean(vols[1:6]), _mean(vols[1:21])
+    v_dry = (v5 / v20) if (v5 is not None and v20 and v20 > 0) else None
+    v_today_ratio = (vols[0] / v20) if (vols and v20 and v20 > 0) else None
+    breakout_now = bool(near_high20 is not None and 0.0 <= near_high20 <= 6.0 and
+                        ((v_today_ratio is not None and v_today_ratio >= 1.2) or
+                         (len(desc) > 1 and px > high20)))
+
+    checks = []
+
+    def add(k, ok, v=""):
+        checks.append({"k": k, "ok": bool(ok), "v": v})
+
+    # 1) 중기 상승 추세 (25점)
+    up_trend = bool((ma60 and px > ma60) and ((ma20 and ma20 >= ma60) or (s20 is not None and s20 > 0)))
+    sc = 25 if up_trend else (10 if (ma20 and px > ma20) else 0)
+    add("상승 추세(MA60 위)", up_trend, ("%+.1f%%" % ((px / ma60 - 1) * 100)) if ma60 else "확인 불가")
+
+    # 2) 변동성 수축 (25점)
+    sc_t = 0
+    if tightness is not None:
+        if tightness <= 0.72:
+            sc_t = 25
+        elif tightness <= 0.85:
+            sc_t = 18
+        elif tightness <= 0.98:
+            sc_t = 8
+    sc += sc_t
+    add("변동성 수축(10일/20일)", tightness is not None and tightness <= 0.85,
+        ("%.2f배" % tightness) if tightness is not None else "확인 불가")
+
+    # 3) 단기 횡보 밀집 (15점)
+    sc_r = 0
+    if range5_pct is not None:
+        if range5_pct <= 5.5:
+            sc_r = 15
+        elif range5_pct <= 8.5:
+            sc_r = 10
+        elif range5_pct <= 11.5:
+            sc_r = 4
+    sc += sc_r
+    add("5봉 변동폭 밀집(≤8.5%)", range5_pct is not None and range5_pct <= 8.5,
+        ("%.1f%%" % range5_pct) if range5_pct is not None else "확인 불가")
+
+    # 4) 20일 고점 근접·돌파 (20점)
+    sc_h = 0
+    if near_high20 is not None:
+        if -4.0 <= near_high20 <= 4.0:
+            sc_h = 20
+        elif -8.0 <= near_high20 < -4.0:
+            sc_h = 10
+    sc += sc_h
+    add("20일 고점 근접·돌파(-4~+4%)", near_high20 is not None and -4.0 <= near_high20 <= 4.0,
+        ("%+.1f%%" % near_high20) if near_high20 is not None else "확인 불가")
+
+    # 5) 거래량 건조 또는 돌파 동반 (15점)
+    sc_v = 0
+    if breakout_now and v_today_ratio is not None and v_today_ratio >= 1.2:
+        sc_v = 15
+    elif v_dry is not None and v_dry <= 0.80:
+        sc_v = 15
+    elif v_dry is not None and v_dry <= 0.95:
+        sc_v = 8
+    sc += sc_v
+    add("거래량 건조(≤0.85배) 또는 돌파", bool(sc_v >= 15 or (v_dry is not None and v_dry <= 0.85)),
+        ("5일/20일 %.2f배" % v_dry) if v_dry is not None else "확인 불가")
+
+    sc = int(_clamp(round(sc), 0, 100))
+    if sc >= 70 and breakout_now:
+        stage, badge = "돌파 진행", "돌파"
+    elif sc >= 70:
+        stage, badge = "VCP 돌파 직전", "VCP 임박"
+    elif sc >= 55:
+        stage, badge = "변동성 수축", "수축"
+    else:
+        stage, badge = "관찰", "–"
+
+    bits = []
+    if tightness is not None:
+        bits.append("수축 %.2f배" % tightness)
+    if range5_pct is not None:
+        bits.append("5일폭 %.1f%%" % range5_pct)
+    if near_high20 is not None:
+        bits.append("20일고점 %+.1f%%" % near_high20)
+    out.update({
+        "ok": True, "score": sc, "stage": stage, "badge": badge,
+        "tightness": _r(tightness, 2), "range5_pct": _r(range5_pct, 1),
+        "near_high20": _r(near_high20, 1), "high20": int(round(high20)) if high20 else None,
+        "vol_dry": _r(v_dry, 2), "breakout_now": breakout_now,
+        "line": " · ".join(bits), "checks": checks,
+    })
+    return out
+
+
+# ------------------------------------------------------------------ 시장 폭 심화 · 분배일 · FTD (claude-trading-skills)
+def _index_dist_ftd(series, label, market_open=False):
+    """지수 일봉 시계열(최신순 [{d, c, v}])에서 분배일(25일)과 FTD(바닥 확인)를 계산."""
+    out = {"label": label, "ok": False, "dist_days": None, "dist_status": "확인 불가",
+           "dist_dates": [], "ftd_status": "확인 불가", "ftd_date": None, "ftd_ret": None,
+           "bars": len(series or [])}
+    if not series or len(series) < 26:
+        return out
+    rows = list(series)
+    # 장중 거래량 미완성 봉(직전 봉 거래량의 65% 미만) 제외해 허위 판정 방지
+    if market_open and len(rows) >= 2:
+        v0, v1 = rows[0].get("v"), rows[1].get("v")
+        if v0 is not None and v1 and v0 < v1 * 0.65:
+            rows = rows[1:]
+    if len(rows) < 26:
+        return out
+
+    has_vol = all(rows[i].get("v") is not None and rows[i].get("v") > 0 for i in range(26))
+    if has_vol:
+        dist_dates = []
+        for i in range(25):
+            c0, c1 = rows[i].get("c"), rows[i + 1].get("c")
+            v0, v1 = rows[i].get("v"), rows[i + 1].get("v")
+            if not (c0 and c1 and v0 and v1):
+                continue
+            ret = (c0 / float(c1) - 1.0) * 100.0
+            if ret <= -0.2 and v0 > v1:
+                dist_dates.append({"d": rows[i].get("d"), "ret": round(ret, 2)})
+        dc = len(dist_dates)
+        if dc >= 5:
+            dstat = "천장 경보 (비중 축소)"
+        elif dc >= 3:
+            dstat = "주의 (분배 누적)"
+        else:
+            dstat = "정상"
+        out["dist_days"] = dc
+        out["dist_status"] = dstat
+        out["dist_dates"] = dist_dates[:6]
+    else:
+        out["dist_status"] = "지수 거래량 미수집"
+
+    # FTD: 최근 20거래일 저점(Day 1) 이후 4~15거래일째에 +1.5%↑ + 거래량 증가
+    win = rows[:22]
+    low_idx = min(range(len(win)), key=lambda i: win[i].get("c") or 1e18)
+    ftd_hit = None
+    if has_vol and low_idx >= 3:
+        for i in range(low_idx - 3, -1, -1):
+            if i + 1 >= len(rows):
+                continue
+            day_num = low_idx - i + 1
+            if day_num < 4 or day_num > 15:
+                continue
+            c0, c1 = rows[i].get("c"), rows[i + 1].get("c")
+            v0, v1 = rows[i].get("v"), rows[i + 1].get("v")
+            if c0 and c1 and v0 and v1:
+                r = (c0 / float(c1) - 1.0) * 100.0
+                if r >= 1.5 and v0 > v1:
+                    ftd_hit = {"d": rows[i].get("d"), "ret": round(r, 2), "day": day_num}
+                    break
+    if ftd_hit:
+        out["ftd_status"] = "FTD 확인 (D+%d, %+.2f%%)" % (ftd_hit["day"], ftd_hit["ret"])
+        out["ftd_date"] = ftd_hit["d"]
+        out["ftd_ret"] = ftd_hit["ret"]
+    elif not has_vol:
+        out["ftd_status"] = "거래량 미수집"
+    elif 1 <= low_idx <= 3:
+        out["ftd_status"] = "반등 시도 중 (저점 후 %d일)" % low_idx
+    elif low_idx == 0:
+        out["ftd_status"] = "신저점 탐색 구간"
+    else:
+        out["ftd_status"] = "추세 진행 · 미발생"
+    out["ok"] = True
+    return out
+
+
+def breadth_signals(stock_bars_list, idx_series, industries=None, market_open=False):
+    """유니버스 내부 시장 폭(MA20·MA60 상회 비율, 20일 신고/신저) + 코스피·코스닥 분배일·FTD."""
+    n_ma20 = n_ma60 = n_hi20 = n_lo20 = 0
+    tot20 = tot60 = tot_hl = 0
+    for bars in stock_bars_list or []:
+        desc = series_of(bars)
+        if not desc:
+            continue
+        px = desc[0]
+        if len(desc) >= 20:
+            tot20 += 1
+            m20 = ma(desc, 20)
+            if m20 and px > m20:
+                n_ma20 += 1
+            tot_hl += 1
+            hi20 = max(desc[:20])
+            lo20 = min(desc[:20])
+            if hi20 and px >= hi20 * 0.98:
+                n_hi20 += 1
+            if lo20 and px <= lo20 * 1.02:
+                n_lo20 += 1
+        if len(desc) >= 60:
+            tot60 += 1
+            m60 = ma(desc, 60)
+            if m60 and px > m60:
+                n_ma60 += 1
+
+    ma20_pct = round(n_ma20 / float(tot20) * 100.0, 1) if tot20 else None
+    ma60_pct = round(n_ma60 / float(tot60) * 100.0, 1) if tot60 else None
+    hi20_pct = round(n_hi20 / float(tot_hl) * 100.0, 1) if tot_hl else None
+    lo20_pct = round(n_lo20 / float(tot_hl) * 100.0, 1) if tot_hl else None
+
+    if ma20_pct is None:
+        health = "확인 불가"
+    elif ma20_pct >= 65:
+        health = "강세 확산 (과열 주의)"
+    elif ma20_pct >= 45:
+        health = "건전한 상승"
+    elif ma20_pct >= 25:
+        health = "약세 · 선별장"
+    else:
+        health = "극약세 · 과매도 경계"
+
+    kospi_df = _index_dist_ftd((idx_series or {}).get("KOSPI"), "코스피", market_open=market_open)
+    kosdaq_df = _index_dist_ftd((idx_series or {}).get("KOSDAQ"), "코스닥", market_open=market_open)
+
+    return {
+        "sample": tot20,
+        "sample60": tot60,
+        "ma20_above_pct": ma20_pct,
+        "ma60_above_pct": ma60_pct,
+        "near_high20_pct": hi20_pct,
+        "near_low20_pct": lo20_pct,
+        "health": health,
+        "kospi": kospi_df,
+        "kosdaq": kosdaq_df,
+        "basis": ("claude-trading-skills(시장 폭·FTD·분배일) 기준을 KRX 유니버스(%d종목 60일 봉)와 "
+                  "코스피·코스닥 25일 거래량 시계열에 적용했습니다." % tot20),
+    }

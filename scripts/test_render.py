@@ -9,7 +9,7 @@ import re
 import sys
 import dukpy
 
-REPO = "work/repos/sangseung-dashboard"
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 html = open(REPO + "/index.html", encoding="utf-8").read()
 js = re.findall(r"<script>(.*?)</script>", html, re.S)[0]
@@ -275,7 +275,10 @@ need("sheetW", 'id="shPos"', "손익·메모")
 
 # ---- 헤르메스(np1) 핵심 원리 반영
 hm = live.get("hermes") or {}
-need("regime", "4국면", "수급 다이버전스", "3시장 국면", "투자 행동 브리지", "매크로 수혜 섹터")
+need("regime", "4국면", "수급 다이버전스", "3시장 국면", "투자 행동 브리지", "매크로 수혜 섹터",
+     "시장 폭 · 바닥(FTD) · 천장(분배일)")
+need("market", "시장 폭 · 바닥(FTD) · 천장(분배일)", "AI 에이전트 · 증권사 MCP 연동", 'id="btnMcpTopCopy"')
+need("sheet", "1R 포지션 사이징", 'id="psBudget"', 'id="shMcpCopy"')
 if "regime:renderRegime" not in html:
     fails.append("index.html: 시장국면 탭 렌더 디스패치 없음")
 if not hm.get("version"):
@@ -320,6 +323,12 @@ for it in (live.get("picks") or [])[:3]:
 need("sheet", "헤르메스 판정", "신호 분해")
 if not (stock.get("hermes") or {}).get("checks"):
     fails.append("stocks/%s: 눌림목 조건 체크리스트 없음" % pick)
+bf = hm.get("breadth_ftd") or {}
+if not bf or bf.get("ma20_above_pct") is None:
+    fails.append("hermes.breadth_ftd: MA20 상회 비율 없음")
+vc = hm.get("vcp_candidates") or {}
+if vc.get("items") and "VCP 변동성 수축" not in (out.get("picks") or ""):
+    fails.append("picks: VCP 변동성 수축 섹션 미렌더")
 hr = (tr.get("summary") or {}).get("horizons") or {}
 for h in ("1", "5", "20"):
     if h not in hr:

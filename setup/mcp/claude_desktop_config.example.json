@@ -1,0 +1,40 @@
+{
+  "mcpServers": {
+    "kiwoom-spec": {
+      "command": "npx",
+      "args": ["-y", "@kiwoom-securities/kiwoom-spec-mcp"],
+      "description": "키움증권 공식 REST API 스펙·예제 탐색 MCP (읽기 전용)"
+    },
+    "kiwoom-exec": {
+      "command": "npx",
+      "args": ["-y", "@kiwoom-securities/kiwoom-exec-mcp"],
+      "env": {
+        "KIWOOM_ENV": "mock",
+        "KIWOOM_ALLOW_ORDER": "false"
+      },
+      "description": "키움증권 공식 시세·조건검색·계좌조회 MCP (기본: 모의투자 + 주문 차단)"
+    },
+    "kis-trading": {
+      "command": "uvx",
+      "args": ["kis-trading-mcp"],
+      "env": {
+        "KIS_APP_KEY": "<YOUR_MOCK_APP_KEY>",
+        "KIS_APP_SECRET": "<YOUR_MOCK_APP_SECRET>",
+        "KIS_ACCOUNT_NO": "<YOUR_MOCK_ACCOUNT_NO>",
+        "KIS_HTS_ID": "<YOUR_HTS_ID>",
+        "KIS_ENV": "vps"
+      },
+      "description": "한국투자증권 Open API Trading MCP (vps = 모의투자 환경)"
+    },
+    "alpaca": {
+      "command": "uvx",
+      "args": ["alpaca-mcp-server"],
+      "env": {
+        "ALPACA_API_KEY": "<YOUR_PAPER_API_KEY>",
+        "ALPACA_SECRET_KEY": "<YOUR_PAPER_SECRET_KEY>",
+        "ALPACA_PAPER_TRADE": "true"
+      },
+      "description": "미국 병행 종목 페이퍼 트레이딩 MCP"
+    }
+  }
+}
