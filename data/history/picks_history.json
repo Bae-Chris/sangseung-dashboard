@@ -898,6 +898,87 @@
      "base_price": 17130
     }
    ]
+  },
+  "2026-12-18": {
+   "base_date": "2026-12-18",
+   "recorded_at": "2026-12-18T15:42:19+09:00",
+   "updated_at": "2026-12-18T15:42:19+09:00",
+   "source": "tomorrow_picks 전체 + picks Top5 (당일 종가)",
+   "items": [
+    {
+     "code": "009150",
+     "name": "삼성전기",
+     "kind": "tomorrow",
+     "rank": 1,
+     "score": 98.9,
+     "base_price": 977000,
+     "also_picks": 4
+    },
+    {
+     "code": "036930",
+     "name": "주성엔지니어링",
+     "kind": "tomorrow",
+     "rank": 2,
+     "score": 75.2,
+     "base_price": 151700
+    },
+    {
+     "code": "011200",
+     "name": "HMM",
+     "kind": "tomorrow",
+     "rank": 3,
+     "score": 73.2,
+     "base_price": 22750
+    },
+    {
+     "code": "0091L0",
+     "name": "엔키화이트햇",
+     "kind": "tomorrow",
+     "rank": 4,
+     "score": 52.3,
+     "base_price": 79800
+    },
+    {
+     "code": "277810",
+     "name": "레인보우로보틱스",
+     "kind": "tomorrow",
+     "rank": 5,
+     "score": 52.0,
+     "base_price": 527000
+    },
+    {
+     "code": "294870",
+     "name": "IPARK현대산업개발",
+     "kind": "picks",
+     "rank": 1,
+     "score": 77,
+     "base_price": 25350
+    },
+    {
+     "code": "122640",
+     "name": "예스티",
+     "kind": "picks",
+     "rank": 2,
+     "score": 61,
+     "base_price": 32050
+    },
+    {
+     "code": "053690",
+     "name": "한미글로벌",
+     "kind": "picks",
+     "rank": 3,
+     "score": 60,
+     "base_price": 17650
+    },
+    {
+     "code": "017670",
+     "name": "SK텔레콤",
+     "kind": "picks",
+     "rank": 5,
+     "score": 51,
+     "base_price": 72500
+    }
+   ]
   }
  }
 }
