@@ -902,7 +902,7 @@
   "2026-12-18": {
    "base_date": "2026-12-18",
    "recorded_at": "2026-12-18T15:42:19+09:00",
-   "updated_at": "2026-12-18T15:42:19+09:00",
+   "updated_at": "2026-12-18T18:03:02+09:00",
    "source": "tomorrow_picks 전체 + picks Top5 (당일 종가)",
    "items": [
     {
@@ -912,7 +912,8 @@
      "rank": 1,
      "score": 98.9,
      "base_price": 977000,
-     "also_picks": 4
+     "also_picks": 4,
+     "last_close": 981000
     },
     {
      "code": "036930",
@@ -920,7 +921,8 @@
      "kind": "tomorrow",
      "rank": 2,
      "score": 75.2,
-     "base_price": 151700
+     "base_price": 151700,
+     "last_close": 151900
     },
     {
      "code": "011200",
@@ -928,7 +930,8 @@
      "kind": "tomorrow",
      "rank": 3,
      "score": 73.2,
-     "base_price": 22750
+     "base_price": 22750,
+     "last_close": 22650
     },
     {
      "code": "0091L0",
@@ -936,7 +939,8 @@
      "kind": "tomorrow",
      "rank": 4,
      "score": 52.3,
-     "base_price": 79800
+     "base_price": 79800,
+     "last_close": 78100
     },
     {
      "code": "277810",
@@ -944,7 +948,8 @@
      "kind": "tomorrow",
      "rank": 5,
      "score": 52.0,
-     "base_price": 527000
+     "base_price": 527000,
+     "last_close": 530000
     },
     {
      "code": "294870",
@@ -952,7 +957,8 @@
      "kind": "picks",
      "rank": 1,
      "score": 77,
-     "base_price": 25350
+     "base_price": 25350,
+     "last_close": 25550
     },
     {
      "code": "122640",
@@ -960,7 +966,8 @@
      "kind": "picks",
      "rank": 2,
      "score": 61,
-     "base_price": 32050
+     "base_price": 32050,
+     "last_close": 32250
     },
     {
      "code": "053690",
@@ -968,7 +975,8 @@
      "kind": "picks",
      "rank": 3,
      "score": 60,
-     "base_price": 17650
+     "base_price": 17650,
+     "last_close": 17900
     },
     {
      "code": "017670",
@@ -976,7 +984,8 @@
      "kind": "picks",
      "rank": 5,
      "score": 51,
-     "base_price": 72500
+     "base_price": 72500,
+     "last_close": 72100
     }
    ]
   }
