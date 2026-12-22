@@ -1070,6 +1070,89 @@
      "last_close": 314500
     }
    ]
+  },
+  "2026-12-22": {
+   "base_date": "2026-12-22",
+   "recorded_at": "2026-12-22T15:44:09+09:00",
+   "updated_at": "2026-12-22T15:44:09+09:00",
+   "source": "tomorrow_picks 전체 + picks Top5 (당일 종가)",
+   "items": [
+    {
+     "code": "079550",
+     "name": "LIG디펜스앤에어로스페이스",
+     "kind": "tomorrow",
+     "rank": 1,
+     "score": 99,
+     "base_price": 430000,
+     "also_picks": 2
+    },
+    {
+     "code": "009150",
+     "name": "삼성전기",
+     "kind": "tomorrow",
+     "rank": 2,
+     "score": 99,
+     "base_price": 943000,
+     "also_picks": 4
+    },
+    {
+     "code": "204620",
+     "name": "글로벌텍스프리",
+     "kind": "tomorrow",
+     "rank": 3,
+     "score": 92.9,
+     "base_price": 6300
+    },
+    {
+     "code": "000720",
+     "name": "현대건설",
+     "kind": "tomorrow",
+     "rank": 4,
+     "score": 79.8,
+     "base_price": 84200
+    },
+    {
+     "code": "122640",
+     "name": "예스티",
+     "kind": "tomorrow",
+     "rank": 5,
+     "score": 70.1,
+     "base_price": 29950
+    },
+    {
+     "code": "005380",
+     "name": "현대차",
+     "kind": "tomorrow",
+     "rank": 6,
+     "score": 69.1,
+     "base_price": 316000,
+     "also_picks": 5
+    },
+    {
+     "code": "272210",
+     "name": "한화시스템",
+     "kind": "tomorrow",
+     "rank": 7,
+     "score": 62.6,
+     "base_price": 71600
+    },
+    {
+     "code": "294870",
+     "name": "IPARK현대산업개발",
+     "kind": "picks",
+     "rank": 1,
+     "score": 64,
+     "base_price": 26650
+    },
+    {
+     "code": "034730",
+     "name": "SK",
+     "kind": "picks",
+     "rank": 3,
+     "score": 60,
+     "base_price": 526000
+    }
+   ]
   }
  }
 }
