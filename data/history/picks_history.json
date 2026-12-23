@@ -1161,6 +1161,87 @@
      "last_close": 524000
     }
    ]
+  },
+  "2026-12-23": {
+   "base_date": "2026-12-23",
+   "recorded_at": "2026-12-23T15:43:08+09:00",
+   "updated_at": "2026-12-23T15:43:08+09:00",
+   "source": "tomorrow_picks 전체 + picks Top5 (당일 종가)",
+   "items": [
+    {
+     "code": "010140",
+     "name": "삼성중공업",
+     "kind": "tomorrow",
+     "rank": 1,
+     "score": 90.7,
+     "base_price": 16130,
+     "also_picks": 4
+    },
+    {
+     "code": "079550",
+     "name": "LIG디펜스앤에어로스페이스",
+     "kind": "tomorrow",
+     "rank": 2,
+     "score": 88.7,
+     "base_price": 437000
+    },
+    {
+     "code": "196170",
+     "name": "알테오젠",
+     "kind": "tomorrow",
+     "rank": 3,
+     "score": 77.1,
+     "base_price": 180300
+    },
+    {
+     "code": "028050",
+     "name": "삼성E&A",
+     "kind": "tomorrow",
+     "rank": 4,
+     "score": 53.2,
+     "base_price": 71700
+    },
+    {
+     "code": "218410",
+     "name": "RFHIC",
+     "kind": "tomorrow",
+     "rank": 5,
+     "score": 48.6,
+     "base_price": 85000
+    },
+    {
+     "code": "001120",
+     "name": "LX인터내셔널",
+     "kind": "picks",
+     "rank": 1,
+     "score": 63,
+     "base_price": 34000
+    },
+    {
+     "code": "032640",
+     "name": "LG유플러스",
+     "kind": "picks",
+     "rank": 2,
+     "score": 61,
+     "base_price": 14990
+    },
+    {
+     "code": "000120",
+     "name": "CJ대한통운",
+     "kind": "picks",
+     "rank": 3,
+     "score": 58,
+     "base_price": 69400
+    },
+    {
+     "code": "271560",
+     "name": "오리온",
+     "kind": "picks",
+     "rank": 5,
+     "score": 57,
+     "base_price": 117500
+    }
+   ]
   }
  }
 }
