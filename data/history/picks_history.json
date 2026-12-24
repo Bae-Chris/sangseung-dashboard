@@ -1250,6 +1250,88 @@
      "last_close": 117000
     }
    ]
+  },
+  "2026-12-24": {
+   "base_date": "2026-12-24",
+   "recorded_at": "2026-12-24T15:50:46+09:00",
+   "updated_at": "2026-12-24T15:50:46+09:00",
+   "source": "tomorrow_picks 전체 + picks Top5 (당일 종가)",
+   "items": [
+    {
+     "code": "047050",
+     "name": "포스코인터내셔널",
+     "kind": "tomorrow",
+     "rank": 1,
+     "score": 99,
+     "base_price": 53300,
+     "also_picks": 3
+    },
+    {
+     "code": "000120",
+     "name": "CJ대한통운",
+     "kind": "tomorrow",
+     "rank": 2,
+     "score": 97.7,
+     "base_price": 71700,
+     "also_picks": 2
+    },
+    {
+     "code": "055550",
+     "name": "신한지주",
+     "kind": "tomorrow",
+     "rank": 3,
+     "score": 83.2,
+     "base_price": 86000
+    },
+    {
+     "code": "086280",
+     "name": "현대글로비스",
+     "kind": "tomorrow",
+     "rank": 4,
+     "score": 77.6,
+     "base_price": 235000
+    },
+    {
+     "code": "017670",
+     "name": "SK텔레콤",
+     "kind": "tomorrow",
+     "rank": 5,
+     "score": 74.7,
+     "base_price": 76000
+    },
+    {
+     "code": "005380",
+     "name": "현대차",
+     "kind": "tomorrow",
+     "rank": 6,
+     "score": 52.0,
+     "base_price": 326500
+    },
+    {
+     "code": "005300",
+     "name": "롯데칠성",
+     "kind": "picks",
+     "rank": 1,
+     "score": 72,
+     "base_price": 102500
+    },
+    {
+     "code": "340570",
+     "name": "티앤엘",
+     "kind": "picks",
+     "rank": 4,
+     "score": 64,
+     "base_price": 31300
+    },
+    {
+     "code": "271560",
+     "name": "오리온",
+     "kind": "picks",
+     "rank": 5,
+     "score": 60,
+     "base_price": 116300
+    }
+   ]
   }
  }
 }
