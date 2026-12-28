@@ -1341,6 +1341,87 @@
      "last_close": 117000
     }
    ]
+  },
+  "2026-12-28": {
+   "base_date": "2026-12-28",
+   "recorded_at": "2026-12-28T15:46:47+09:00",
+   "updated_at": "2026-12-28T15:46:47+09:00",
+   "source": "tomorrow_picks 전체 + picks Top5 (당일 종가)",
+   "items": [
+    {
+     "code": "055550",
+     "name": "신한지주",
+     "kind": "tomorrow",
+     "rank": 1,
+     "score": 81.2,
+     "base_price": 86100
+    },
+    {
+     "code": "004370",
+     "name": "농심",
+     "kind": "tomorrow",
+     "rank": 2,
+     "score": 76.4,
+     "base_price": 362000,
+     "also_picks": 3
+    },
+    {
+     "code": "196170",
+     "name": "알테오젠",
+     "kind": "tomorrow",
+     "rank": 3,
+     "score": 66.7,
+     "base_price": 173900
+    },
+    {
+     "code": "207940",
+     "name": "삼성바이오로직스",
+     "kind": "tomorrow",
+     "rank": 4,
+     "score": 63.5,
+     "base_price": 1464000
+    },
+    {
+     "code": "068270",
+     "name": "셀트리온",
+     "kind": "tomorrow",
+     "rank": 5,
+     "score": 52.4,
+     "base_price": 222000
+    },
+    {
+     "code": "005300",
+     "name": "롯데칠성",
+     "kind": "picks",
+     "rank": 1,
+     "score": 71,
+     "base_price": 103700
+    },
+    {
+     "code": "340570",
+     "name": "티앤엘",
+     "kind": "picks",
+     "rank": 2,
+     "score": 63,
+     "base_price": 30750
+    },
+    {
+     "code": "005930",
+     "name": "삼성전자",
+     "kind": "picks",
+     "rank": 4,
+     "score": 56,
+     "base_price": 178700
+    },
+    {
+     "code": "000270",
+     "name": "기아",
+     "kind": "picks",
+     "rank": 5,
+     "score": 53,
+     "base_price": 108900
+    }
+   ]
   }
  }
 }
