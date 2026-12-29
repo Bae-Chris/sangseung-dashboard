@@ -1430,6 +1430,81 @@
      "base_price": 108900
     }
    ]
+  },
+  "2026-12-29": {
+   "base_date": "2026-12-29",
+   "recorded_at": "2026-12-29T15:44:57+09:00",
+   "updated_at": "2026-12-29T15:44:57+09:00",
+   "source": "tomorrow_picks 전체 + picks Top5 (당일 종가)",
+   "items": [
+    {
+     "code": "005930",
+     "name": "삼성전자",
+     "kind": "tomorrow",
+     "rank": 1,
+     "score": 99,
+     "base_price": 181100,
+     "also_picks": 3
+    },
+    {
+     "code": "047050",
+     "name": "포스코인터내셔널",
+     "kind": "tomorrow",
+     "rank": 2,
+     "score": 91.4,
+     "base_price": 54900,
+     "also_picks": 2
+    },
+    {
+     "code": "277810",
+     "name": "레인보우로보틱스",
+     "kind": "tomorrow",
+     "rank": 3,
+     "score": 82.6,
+     "base_price": 539000
+    },
+    {
+     "code": "006360",
+     "name": "GS건설",
+     "kind": "tomorrow",
+     "rank": 4,
+     "score": 78.0,
+     "base_price": 32050,
+     "also_picks": 4
+    },
+    {
+     "code": "034730",
+     "name": "SK",
+     "kind": "tomorrow",
+     "rank": 5,
+     "score": 68.7,
+     "base_price": 526000
+    },
+    {
+     "code": "010120",
+     "name": "LS ELECTRIC",
+     "kind": "tomorrow",
+     "rank": 6,
+     "score": 61.8,
+     "base_price": 161600
+    },
+    {
+     "code": "069960",
+     "name": "현대백화점",
+     "kind": "picks",
+     "rank": 1,
+     "score": 70,
+     "base_price": 80800
+    },
+    {
+     "code": "253450",
+     "name": "스튜디오드래곤",
+     "kind": "picks",
+     "rank": 5,
+     "score": 53,
+     "base_price": 30150
+    }
+   ]
   }
  }
 }
