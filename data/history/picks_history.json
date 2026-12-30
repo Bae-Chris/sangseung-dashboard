@@ -1512,6 +1512,89 @@
      "last_close": 30150
     }
    ]
+  },
+  "2026-12-30": {
+   "base_date": "2026-12-30",
+   "recorded_at": "2026-12-30T17:48:26+09:00",
+   "updated_at": "2026-12-30T17:48:26+09:00",
+   "source": "tomorrow_picks 전체 + picks Top5 (당일 종가)",
+   "items": [
+    {
+     "code": "006360",
+     "name": "GS건설",
+     "kind": "tomorrow",
+     "rank": 1,
+     "score": 99,
+     "base_price": 31800,
+     "also_picks": 1
+    },
+    {
+     "code": "073240",
+     "name": "금호타이어",
+     "kind": "tomorrow",
+     "rank": 2,
+     "score": 93.0,
+     "base_price": 5460,
+     "also_picks": 2
+    },
+    {
+     "code": "263750",
+     "name": "펄어비스",
+     "kind": "tomorrow",
+     "rank": 3,
+     "score": 91.4,
+     "base_price": 29600,
+     "also_picks": 5
+    },
+    {
+     "code": "196170",
+     "name": "알테오젠",
+     "kind": "tomorrow",
+     "rank": 4,
+     "score": 79.2,
+     "base_price": 190000
+    },
+    {
+     "code": "068270",
+     "name": "셀트리온",
+     "kind": "tomorrow",
+     "rank": 5,
+     "score": 73.5,
+     "base_price": 231500
+    },
+    {
+     "code": "011200",
+     "name": "HMM",
+     "kind": "tomorrow",
+     "rank": 6,
+     "score": 65.8,
+     "base_price": 24550
+    },
+    {
+     "code": "293490",
+     "name": "카카오게임즈",
+     "kind": "tomorrow",
+     "rank": 7,
+     "score": 56.8,
+     "base_price": 13450
+    },
+    {
+     "code": "103140",
+     "name": "풍산",
+     "kind": "picks",
+     "rank": 3,
+     "score": 67,
+     "base_price": 53700
+    },
+    {
+     "code": "195940",
+     "name": "HK이노엔",
+     "kind": "picks",
+     "rank": 4,
+     "score": 62,
+     "base_price": 45400
+    }
+   ]
   }
  }
 }
