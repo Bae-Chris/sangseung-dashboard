@@ -1516,7 +1516,7 @@
   "2026-12-30": {
    "base_date": "2026-12-30",
    "recorded_at": "2026-12-30T17:48:26+09:00",
-   "updated_at": "2026-12-30T17:48:26+09:00",
+   "updated_at": "2026-12-30T20:08:50+09:00",
    "source": "tomorrow_picks 전체 + picks Top5 (당일 종가)",
    "items": [
     {
@@ -1526,7 +1526,8 @@
      "rank": 1,
      "score": 99,
      "base_price": 31800,
-     "also_picks": 1
+     "also_picks": 1,
+     "last_close": 31800
     },
     {
      "code": "073240",
@@ -1535,7 +1536,8 @@
      "rank": 2,
      "score": 93.0,
      "base_price": 5460,
-     "also_picks": 2
+     "also_picks": 2,
+     "last_close": 5470
     },
     {
      "code": "263750",
@@ -1544,7 +1546,8 @@
      "rank": 3,
      "score": 91.4,
      "base_price": 29600,
-     "also_picks": 5
+     "also_picks": 5,
+     "last_close": 29700
     },
     {
      "code": "196170",
@@ -1552,7 +1555,8 @@
      "kind": "tomorrow",
      "rank": 4,
      "score": 79.2,
-     "base_price": 190000
+     "base_price": 190000,
+     "last_close": 191200
     },
     {
      "code": "068270",
@@ -1560,7 +1564,8 @@
      "kind": "tomorrow",
      "rank": 5,
      "score": 73.5,
-     "base_price": 231500
+     "base_price": 231500,
+     "last_close": 232000
     },
     {
      "code": "011200",
@@ -1568,7 +1573,8 @@
      "kind": "tomorrow",
      "rank": 6,
      "score": 65.8,
-     "base_price": 24550
+     "base_price": 24550,
+     "last_close": 24550
     },
     {
      "code": "293490",
@@ -1576,7 +1582,8 @@
      "kind": "tomorrow",
      "rank": 7,
      "score": 56.8,
-     "base_price": 13450
+     "base_price": 13450,
+     "last_close": 13470
     },
     {
      "code": "103140",
@@ -1584,7 +1591,8 @@
      "kind": "picks",
      "rank": 3,
      "score": 67,
-     "base_price": 53700
+     "base_price": 53700,
+     "last_close": 53900
     },
     {
      "code": "195940",
@@ -1592,7 +1600,8 @@
      "kind": "picks",
      "rank": 4,
      "score": 62,
-     "base_price": 45400
+     "base_price": 45400,
+     "last_close": 45450
     }
    ]
   }
